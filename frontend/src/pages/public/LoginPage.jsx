@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { PublicAuthNavbar } from "../../components/layout/PublicNavbar";
+import { PublicAuthFooter } from "../../components/layout/PublicFooter";
+import { useAuth } from "../../context/AuthContext";
+import { getErrorMessage } from "../../lib/api";
+import { deteksiIdentifier } from "../../lib/validasi";
+import { getHomePath } from "../../utils/roles";
 
 const EyeIcon = ({ open }) =>
   open ? (
@@ -63,76 +69,66 @@ const EyeIcon = ({ open }) =>
   );
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+
+    const kataKunci = identifier.trim();
+
+    if (!kataKunci) {
+      setError("Email atau nomor WhatsApp wajib diisi.");
+      return;
+    }
+    if (deteksiIdentifier(kataKunci) === "tidak-valid") {
+      setError("Masukkan email atau nomor WhatsApp yang valid.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const user = await login(kataKunci, password);
+      navigate(getHomePath(user.role), { replace: true });
+    } catch (err) {
+      setError(
+        err?.response?.status === 400
+          ? "Email/nomor WhatsApp atau kata sandi salah."
+          : getErrorMessage(err, "Email/nomor WhatsApp atau kata sandi salah.")
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#1E3A5F] flex flex-col justify-between relative overflow-hidden font-inter">
+    <div className="min-h-screen w-full bg-[#1E3A5F] flex flex-col relative font-inter">
       {/* Decorative Background */}
-      <div className="rounded-full bg-[#FE9A00]/15 w-96 h-96 absolute -right-16 -top-24 pointer-events-none" />
-      <div className="rounded-full bg-[#3B6998]/30 w-[448px] h-[448px] absolute -left-24 -bottom-24 pointer-events-none" />
       <div
-        className="absolute inset-0 opacity-[0.06] pointer-events-none"
-        style={{
-          backgroundImage:
-            "linear-gradient(to bottom, transparent 27px, #ffffff 27px)",
-          backgroundSize: "100% 28px",
-        }}
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        aria-hidden="true"
+      >
+        <div className="rounded-full bg-[#FE9A00]/15 w-96 h-96 absolute -right-16 -top-24" />
+        <div className="rounded-full bg-[#3B6998]/30 w-[448px] h-[448px] absolute -left-24 -bottom-24" />
+        <div
+          className="absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to bottom, transparent 27px, #ffffff 27px)",
+            backgroundSize: "100% 28px",
+          }}
+        />
+      </div>
 
       {/* Header */}
-      <header className="relative z-10 w-full max-w-[1280px] mx-auto py-5 px-6 flex justify-between items-center">
-        <Link to="/" className="flex items-center gap-2.5 rounded-lg">
-          <div className="flex px-1.5 justify-center items-center rounded-lg bg-white shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] w-14 h-10 shrink-0">
-            <img
-              src="/Image.png"
-              className="w-11 h-[30px] object-contain"
-              alt="Logo Langsung Terbit"
-            />
-          </div>
-          <div className="flex flex-col items-start">
-            <span className="text-white text-[15px] font-extrabold leading-[15px] tracking-[0.06em]">
-              Langsung Terbit
-            </span>
-            <span className="mt-1 text-[#C3D2E4] text-[10px] font-semibold leading-[10px] tracking-[0.14em]">
-              CV · Penerbit Buku
-            </span>
-          </div>
-        </Link>
-
-        <Link
-          to="/"
-          className="flex min-h-[44px] px-2 items-center gap-1.5 rounded-lg text-[#E1E9F2] hover:text-white transition-colors"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-4 h-4 shrink-0"
-          >
-            <path
-              d="M10 12L6 8L10 4"
-              stroke="currentColor"
-              strokeWidth="1.33333"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M12.6667 8H6"
-              stroke="currentColor"
-              strokeWidth="1.33333"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className="text-sm font-medium leading-5">Beranda</span>
-        </Link>
-      </header>
+      <PublicAuthNavbar />
 
       {/* Login Card */}
       <main className="relative z-10 flex-1 flex justify-center items-center px-4 sm:px-6 py-8">
@@ -145,39 +141,44 @@ export default function LoginPage() {
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+            {error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
             <div>
               <label
-                htmlFor="login-email"
+                htmlFor="login-identifier"
                 className="block text-[#1D293D] text-sm font-medium leading-5 mb-1.5"
               >
-                Email
+                Email atau Nomor WhatsApp
               </label>
               <input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="rina.kartika@uny.ac.id"
+                id="login-identifier"
+                type="text"
+                inputMode="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Masukkan email atau nomor WhatsApp"
                 required
                 className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-[#0F172B] placeholder:text-[#90A1B9] text-base outline-none focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/15 transition"
               />
             </div>
 
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label
-                  htmlFor="login-password"
-                  className="text-[#1D293D] text-sm font-medium leading-5"
-                >
-                  Kata Sandi
-                </label>
-                <a
-                  href="#lupa-password"
-                  className="text-[#284870] hover:underline text-sm font-semibold leading-5"
-                >
-                  Lupa Password?
-                </a>
-              </div>
+              <label
+                htmlFor="login-password"
+                className="block text-[#1D293D] text-sm font-medium leading-5 mb-1.5"
+              >
+                Kata Sandi
+              </label>
               <div className="relative">
                 <input
                   id="login-password"
@@ -199,33 +200,39 @@ export default function LoginPage() {
                   <EyeIcon open={showPassword} />
                 </button>
               </div>
+              <div className="mt-2 flex justify-end">
+                <Link
+                  to="/lupa-password"
+                  className="text-[#284870] hover:underline text-sm font-semibold leading-5"
+                >
+                  Lupa Password?
+                </Link>
+              </div>
             </div>
 
             <button
               type="submit"
-              className="cursor-pointer w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
+              disabled={loading}
+              className="cursor-pointer w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
             >
-              Masuk
+              {loading ? "Memproses…" : "Masuk"}
             </button>
           </form>
 
           <div className="pt-6 text-center">
+            <span className="text-[#1E3A5F] text-sm leading-[22.75px]">Belum punya akun? </span>
             <Link
               to="/register"
               className="text-[#1E3A5F] hover:underline text-sm font-semibold leading-5"
             >
-              Belum punya akun? Daftar sebagai penulis
+              Daftar sebagai penulis
             </Link>
           </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 py-6 px-6 text-center">
-        <p className="text-[#C3D2E4] text-sm leading-5">
-          © 2026 CV. Literasi Langsung Terbit · Yogyakarta
-        </p>
-      </footer>
+      <PublicAuthFooter className="relative z-10" />
     </div>
   );
 }

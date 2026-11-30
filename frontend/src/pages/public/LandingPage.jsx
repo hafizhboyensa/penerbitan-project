@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import PublicNavbar from "../../components/layout/PublicNavbar";
+import PublicFooter from "../../components/layout/PublicFooter";
+import Modal from "../../components/ui/Modal";
 
 const CheckIcon = ({ className = "w-4 h-4 shrink-0" }) => (
   <svg
@@ -156,7 +159,7 @@ const PACKAGES = [
     label: "Paket 1",
     name: "Paket Hemat",
     description:
-      "Naskah dimasukkan ke template penerbit sendiri dan wajib lolos Turnitin maks. 30%.",
+      "Tulis full 1 buku (maks. 1 penulis). Naskah wajib memakai template penerbit dan lolos Turnitin maks. 30%.",
     price: "Rp 500.000",
     priceNote: "Sudah termasuk ISBN",
     priceNoteGreen: false,
@@ -165,12 +168,26 @@ const PACKAGES = [
     badge: { text: "Terlaris · Hot Sale", className: "bg-[#E7000B] text-white" },
     authorsBadge: "Maks. 1 penulis",
     hakiIncluded: false,
+    hakiOptional: false,
     hakiNote: null,
     features: [
+      "Full 1 buku",
+      "Wajib template penerbit",
+      "Turnitin maks. 30%",
+      "Sudah termasuk ISBN",
+    ],
+    details: [
+      "Full 1 buku dengan maksimal 1 penulis.",
+      "Naskah sudah ditulis dan dimasukkan ke template penerbit.",
+      "Turnitin naskah maksimal 30%.",
+      "Setelah itu serahkan naskah kepada penerbit untuk diterbitkan.",
+      "Biaya Rp 500.000; sudah termasuk ISBN dan belum termasuk HAKI.",
+    ],
+    benefits: [
       "Free ISBN",
-      "Layout & Desain Cover Profesional",
-      "E-Book ber-ISBN",
-      "Free 2 Buku Fisik",
+      "Layout & desain cover profesional",
+      "E-book ber-ISBN",
+      "Free cetak maksimal 200 halaman",
     ],
     icon: (
       <svg
@@ -196,7 +213,7 @@ const PACKAGES = [
     label: "Paket 2",
     name: "Paket Standar",
     description:
-      "Tanpa repot template — penerbit yang menyesuaikan. Wajib lolos Turnitin maks. 30%.",
+      "Tulis full 1 buku (maks. 1 penulis). Template dikerjakan penerbit; naskah wajib lolos Turnitin maks. 30%.",
     price: "Rp 750.000",
     priceNote: "Sudah termasuk ISBN",
     priceNoteGreen: false,
@@ -205,12 +222,27 @@ const PACKAGES = [
     badge: null,
     authorsBadge: "Maks. 1 penulis",
     hakiIncluded: false,
+    hakiOptional: false,
     hakiNote: null,
     features: [
-      "Penerbit menyesuaikan naskah ke template",
+      "Full 1 buku",
+      "Template oleh penerbit",
+      "Turnitin maks. 30%",
+      "Sudah termasuk ISBN",
+    ],
+    details: [
+      "Full 1 buku dengan maksimal 1 penulis.",
+      "Naskah sudah ditulis; tidak perlu dimasukkan ke template penerbit.",
+      "Penerbit yang menyesuaikan naskah ke template.",
+      "Turnitin naskah maksimal 30%.",
+      "Setelah itu serahkan naskah kepada penerbit untuk diterbitkan.",
+      "Biaya Rp 750.000; sudah termasuk ISBN dan belum termasuk HAKI.",
+    ],
+    benefits: [
       "Free ISBN",
-      "E-Book ber-ISBN",
-      "Free 2 Buku Fisik",
+      "Penyesuaian template oleh penerbit",
+      "E-book ber-ISBN",
+      "Free cetak maksimal 200 halaman",
     ],
     icon: (
       <svg
@@ -262,7 +294,7 @@ const PACKAGES = [
     label: "Paket 3",
     name: "Paket Komplit",
     description:
-      "Terima beres: parafrase, cek Turnitin, dan template dikerjakan penerbit.",
+      "Tulis full 1 buku (maks. 3 penulis). Terima beres: parafrase, Turnitin, dan template dikerjakan penerbit.",
     price: "Rp 1.000.000",
     priceNote: "Sudah termasuk ISBN",
     priceNoteGreen: false,
@@ -271,12 +303,26 @@ const PACKAGES = [
     badge: null,
     authorsBadge: "Maks. 3 penulis",
     hakiIncluded: false,
+    hakiOptional: false,
     hakiNote: null,
     features: [
-      "Parafrase & Cek Turnitin",
-      "E-Book ber-Standar ISBN",
+      "Full 1 buku",
+      "Parafrase & Turnitin",
+      "Template oleh penerbit",
+      "Sudah termasuk ISBN",
+    ],
+    details: [
+      "Full 1 buku dengan maksimal 3 penulis.",
+      "Tidak perlu memikirkan parafrase dan Turnitin; dikerjakan penerbit.",
+      "Tidak perlu memasukkan naskah ke template penerbit; dikerjakan penerbit.",
+      "Cukup serahkan naskah; penerbit menyelesaikan buku dan mengurus ISBN.",
+      "Biaya Rp 1.000.000; sudah termasuk ISBN dan belum termasuk HAKI.",
+    ],
+    benefits: [
+      "Parafrase & cek Turnitin",
+      "E-book ber-ISBN",
       "Terindeks Google Scholar & OMP",
-      "Free 3 Buku Fisik",
+      "Free cetak maksimal 200 halaman",
     ],
     icon: (
       <svg
@@ -321,7 +367,7 @@ const PACKAGES = [
     label: "Paket 4",
     name: "Paket Konversi Buku",
     description:
-      "Skripsi, tesis, disertasi, atau laporan penelitian dikonversi menjadi buku ber-ISBN.",
+      "Konversi skripsi/tesis/disertasi/laporan penelitian (maks. 3 penulis) menjadi buku ber-ISBN.",
     price: "Rp 1.250.000",
     priceNote: "Special Price + HAKI Rp 1.450.000",
     priceNoteGreen: true,
@@ -329,13 +375,27 @@ const PACKAGES = [
     iconBg: "bg-[#FAE8FF]",
     badge: null,
     authorsBadge: "Maks. 3 penulis",
-    hakiIncluded: true,
-    hakiNote: "· opsi Special Price",
+    hakiIncluded: false,
+    hakiOptional: true,
+    hakiNote: null,
     features: [
-      "Dari skripsi/tesis/disertasi/penelitian",
-      "Parafrase & Cek Turnitin",
+      "Karya ilmiah",
+      "Dikonversi jadi buku",
+      "Buku ber-ISBN",
+      "Opsi HAKI +Rp 200.000",
+    ],
+    details: [
+      "Serahkan skripsi, tesis, disertasi, atau laporan hasil penelitian.",
+      "Maksimal 3 penulis.",
+      "Penerbit membantu mengonversi karya menjadi buku ber-ISBN.",
+      "Biaya Rp 1.250.000.",
+      "Special price Rp 1.450.000 sudah termasuk HAKI.",
+    ],
+    benefits: [
+      "Konversi karya ilmiah",
+      "Parafrase & cek Turnitin",
       "ISBN",
-      "Free 3 Buku Fisik",
+      "Free cetak maksimal 200 halaman",
     ],
     icon: (
       <svg
@@ -366,21 +426,36 @@ const PACKAGES = [
     label: "Paket 5",
     name: "Buku Kolaborasi",
     description:
-      "Satu buku ditulis bersama — satu penulis menulis satu bab atau lebih.",
+      "Buku ditulis bersama. Satu penulis satu bab, dan boleh menulis lebih dari satu bab.",
     price: "Rp 150.000 / bab",
     priceSubtle: true,
-    priceNote: "Bab 1 = Rp 300.000",
+    priceNote: "Bab 1 Rp 300.000 · bab berikutnya Rp 150.000",
     priceNoteGreen: false,
     topBarColor: "bg-[#0092B8]",
     iconBg: "bg-[#CEFAFE]",
     badge: null,
     authorsBadge: "1 penulis per bab",
-    hakiIncluded: false,
+    hakiIncluded: null,
+    hakiOptional: false,
     hakiNote: null,
     features: [
+      "1 penulis 1 bab",
+      "Boleh lebih dari 1 bab",
+      "Bab 1 Rp 300.000",
+      "Bab berikutnya Rp 150.000",
+    ],
+    details: [
+      "Buku ditulis oleh beberapa penulis.",
+      "Satu penulis menulis satu bab.",
+      "Satu penulis boleh menulis lebih dari satu bab.",
+      "Biaya bab pertama Rp 300.000.",
+      "Biaya bab berikutnya Rp 150.000 per bab.",
+      "Sudah termasuk ISBN.",
+    ],
+    benefits: [
       "ISBN",
-      "Sertifikat Penulis",
-      "E-Book ber-ISBN",
+      "Sertifikat penulis",
+      "E-book ber-ISBN",
       "Terindeks Google Scholar",
     ],
     icon: (
@@ -426,7 +501,7 @@ const PACKAGES = [
     label: "Paket 6",
     name: "Paket Profesional",
     description:
-      "Cukup berikan ide/topik — penerbit menuliskan 1 buku penuh. Sudah termasuk HAKI.",
+      "Cukup berikan ide/topik (maks. 3 penulis). Penerbit menulis full 1 buku, termasuk HAKI & ISBN.",
     price: "Rp 4.000.000",
     priceNote: "Sudah termasuk HAKI & ISBN",
     priceNoteGreen: false,
@@ -435,12 +510,25 @@ const PACKAGES = [
     badge: { text: "Terima Beres", className: "bg-[#FE9A00] text-[#0F172B]" },
     authorsBadge: "Maks. 3 penulis",
     hakiIncluded: true,
+    hakiOptional: false,
     hakiNote: null,
     features: [
-      "Cukup beri ide/topik",
-      "ISBN & HAKI",
+      "Cukup ide/topik",
+      "Penerbit menulis full buku",
+      "Termasuk HAKI",
+      "Termasuk ISBN",
+    ],
+    details: [
+      "Cukup memberikan ide atau topik yang akan ditulis.",
+      "Maksimal 3 penulis.",
+      "Penerbit menyelesaikan penulisan full 1 buku.",
+      "Biaya Rp 4.000.000 sudah termasuk HAKI, ISBN, dan fasilitas lainnya.",
+    ],
+    benefits: [
+      "Penulisan full 1 buku",
+      "HAKI & ISBN",
       "Royalti 20%",
-      "Free 4 Buku Fisik Hard Cover",
+      "Free 4 buku fisik hard cover",
     ],
     icon: (
       <svg
@@ -466,6 +554,14 @@ const PACKAGES = [
       </svg>
     ),
   },
+];
+
+const NOTE_PAKET = [
+  "Ukuran buku A5.",
+  "Minimal 70 halaman, maksimal 200 halaman.",
+  "Free buku cetak untuk maksimal 200 halaman.",
+  "Semua paket sudah termasuk ISBN.",
+  "Paket 1, 2, dan 3 (Hemat, Standar, Komplit) belum termasuk HAKI.",
 ];
 
 const PIPELINE_STEPS = [
@@ -509,6 +605,7 @@ const PIPELINE_STEPS = [
 export default function LandingPage() {
   const carouselRef = useRef(null);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [detailPaket, setDetailPaket] = useState(null);
 
   const handleScroll = () => {
     const el = carouselRef.current;
@@ -526,67 +623,7 @@ export default function LandingPage() {
   return (
     <div className="flex flex-col bg-[#F8FAFC] min-h-screen w-full font-inter text-[#0F172B]">
       {/* Navbar */}
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/85 backdrop-blur-md w-full">
-        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-6 px-6 h-16">
-          <a href="#top" className="flex items-center gap-2.5 rounded-lg shrink-0">
-            <img
-              src="/Image(1).png"
-              className="w-[59px] h-10 object-contain"
-              alt="Logo Langsung Terbit"
-            />
-            <div className="flex flex-col items-start">
-              <span className="text-[#0F172B] font-inter text-[15px] font-extrabold leading-[15px] tracking-[0.06em]">
-                Langsung Terbit
-              </span>
-              <span className="mt-1 text-[#62748E] font-inter text-[10px] font-semibold leading-[10px] tracking-[0.14em]">
-                CV · Penerbit Buku
-              </span>
-            </div>
-          </a>
-
-          <nav className="hidden md:flex items-center gap-1">
-            <a
-              href="#tentang"
-              className="py-2 px-3 rounded-lg text-[#45556C] hover:text-[#1E3A5F] hover:bg-slate-100/70 transition-colors text-sm font-medium leading-5"
-            >
-              Tentang Kami
-            </a>
-            <a
-              href="#cara-kerja"
-              className="py-2 px-3 rounded-lg text-[#45556C] hover:text-[#1E3A5F] hover:bg-slate-100/70 transition-colors text-sm font-medium leading-5"
-            >
-              Cara Kerja
-            </a>
-            <a
-              href="#paket"
-              className="py-2 px-3 rounded-lg text-[#45556C] hover:text-[#1E3A5F] hover:bg-slate-100/70 transition-colors text-sm font-medium leading-5"
-            >
-              Paket
-            </a>
-            <a
-              href="#kontak"
-              className="py-2 px-3 rounded-lg text-[#45556C] hover:text-[#1E3A5F] hover:bg-slate-100/70 transition-colors text-sm font-medium leading-5"
-            >
-              Kontak
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Link
-              to="/login"
-              className="cursor-pointer whitespace-nowrap flex items-center px-3.5 h-10 rounded-lg text-[#314158] hover:bg-slate-100 transition-colors text-sm font-semibold"
-            >
-              Masuk
-            </Link>
-            <Link
-              to="/register"
-              className="cursor-pointer whitespace-nowrap flex items-center px-4 h-10 rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] transition-colors text-white text-sm font-semibold shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)]"
-            >
-              Daftar
-            </Link>
-          </div>
-        </div>
-      </header>
+      <PublicNavbar />
 
       {/* Hero Section */}
       <section
@@ -605,8 +642,8 @@ export default function LandingPage() {
               Dari naskah hingga buku terbit, semua terpantau di satu tempat.
             </h1>
             <div className="flex flex-wrap items-center gap-3 pt-8">
-              <button
-                type="button"
+              <Link
+                to="/register"
                 className="cursor-pointer whitespace-nowrap flex px-6 h-12 justify-center items-center gap-2 rounded-lg bg-[#FE9A00] hover:bg-[#e58b00] transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)]"
               >
                 <span className="text-[#0F172B] text-base font-semibold leading-6">
@@ -633,20 +670,20 @@ export default function LandingPage() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </button>
-              <button
-                type="button"
+              </Link>
+              <Link
+                to="/login"
                 className="cursor-pointer whitespace-nowrap flex px-6 h-12 justify-center items-center gap-2 rounded-lg border border-white/30 bg-white/10 hover:bg-white/20 transition-colors text-white text-base font-semibold leading-6"
               >
                 Masuk ke Akun
-              </button>
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
       {/* Tentang Kami & Misi */}
-      <section id="tentang" className="w-full bg-white py-20 sm:py-24">
+      <section id="tentang" className="w-full scroll-mt-20 bg-white py-20 sm:py-24">
         <div className="mx-auto max-w-[1280px] px-6">
           <div className="max-w-[827px]">
             <p className="text-[#BB4D00] text-sm font-semibold leading-5 tracking-[0.025em]">
@@ -718,7 +755,7 @@ export default function LandingPage() {
       {/* Cara Kerja */}
       <section
         id="cara-kerja"
-        className="w-full border-t border-slate-200 bg-[#F8FAFC] py-20 sm:py-24"
+        className="w-full scroll-mt-20 border-t border-slate-200 bg-[#F8FAFC] py-20 sm:py-24"
       >
         <div className="mx-auto max-w-[1280px] px-6">
           <div className="max-w-[672px]">
@@ -897,7 +934,7 @@ export default function LandingPage() {
       </section>
 
       {/* Paket Penerbitan */}
-      <section id="paket" className="w-full bg-white py-20 sm:py-24">
+      <section id="paket" className="w-full scroll-mt-20 bg-white py-20 sm:py-24">
         <div className="mx-auto max-w-[1280px] px-6">
           <div className="max-w-[672px]">
             <p className="text-[#BB4D00] text-sm font-semibold leading-5 tracking-[0.025em]">
@@ -1072,7 +1109,7 @@ export default function LandingPage() {
                         {pkg.authorsBadge}
                       </span>
                     </div>
-                    {pkg.hakiIncluded ? (
+                    {pkg.hakiIncluded === true ? (
                       <div className="flex py-1 px-2 items-center gap-1 rounded-full bg-[#F0FDF4] shadow-[0_0_0_1px_rgba(0,166,62,0.2)_inset]">
                         <ShieldCheckSmallIcon />
                         <span className="text-[#008236] text-[11px] font-semibold leading-4">
@@ -1084,14 +1121,21 @@ export default function LandingPage() {
                           </span>
                         )}
                       </div>
-                    ) : (
+                    ) : pkg.hakiOptional ? (
+                      <div className="flex py-1 px-2 items-center gap-1 rounded-full bg-[#FFFBEB] shadow-[0_0_0_1px_rgba(245,158,11,0.3)_inset]">
+                        <ShieldCheckSmallIcon />
+                        <span className="text-[#B45309] text-[11px] font-semibold leading-4">
+                          HAKI opsional · +Rp 200.000
+                        </span>
+                      </div>
+                    ) : pkg.hakiIncluded === false ? (
                       <div className="flex py-1 px-2 items-center gap-1 rounded-full bg-[#F1F5F9] shadow-[0_0_0_1px_rgba(98,116,142,0.2)_inset]">
                         <ShieldOffSmallIcon />
                         <span className="text-[#45556C] text-[11px] font-semibold leading-4">
                           Belum termasuk HAKI
                         </span>
                       </div>
-                    )}
+                    ) : null}
                   </div>
 
                   {/* Features */}
@@ -1110,14 +1154,16 @@ export default function LandingPage() {
 
                   {/* Actions */}
                   <div className="mt-6 flex flex-col gap-2 w-full">
-                    <button
-                      type="button"
+                    <Link
+                      to="/register"
                       className="cursor-pointer whitespace-nowrap flex px-4 justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] w-full h-11 text-white text-[15px] font-semibold"
                     >
                       Pilih Paket
-                    </button>
+                    </Link>
                     <button
                       type="button"
+                      onClick={() => setDetailPaket(pkg)}
+                      aria-label={`Lihat detail ${pkg.name}`}
                       className="cursor-pointer whitespace-nowrap flex px-4 justify-center items-center gap-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors w-full h-11 text-[#1E3A5F] text-[15px] font-semibold"
                     >
                       <EyeIcon />
@@ -1173,13 +1219,7 @@ export default function LandingPage() {
                 Note Paket
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5 mt-2">
-                {[
-                  "Ukuran buku A5.",
-                  "Minimal 70 halaman, maksimal 200 halaman.",
-                  "Free buku cetak untuk maksimal 200 halaman.",
-                  "Semua paket sudah include ISBN.",
-                  "Paket 1, 2, dan 3 (Hemat, Standar, Komplit) belum termasuk HAKI.",
-                ].map((note) => (
+                {NOTE_PAKET.map((note) => (
                   <div key={note} className="flex items-start gap-2">
                     <span className="mt-2 rounded-full bg-[#155DFC] w-1 h-1 shrink-0" />
                     <p className="text-[#1C398E] text-sm leading-5">{note}</p>
@@ -1296,275 +1336,150 @@ export default function LandingPage() {
                 Daftar gratis dan ajukan naskah pertama Anda hari ini.
               </p>
               <div className="flex flex-wrap justify-center items-center gap-3 mt-8">
-                <button
-                  type="button"
+                <Link
+                  to="/register"
                   className="cursor-pointer whitespace-nowrap px-6 h-12 rounded-lg bg-[#FE9A00] hover:bg-[#e58b00] transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-[#0F172B] text-base font-semibold"
                 >
                   Daftar Sekarang
-                </button>
-                <button
-                  type="button"
+                </Link>
+                <Link
+                  to="/login"
                   className="cursor-pointer whitespace-nowrap px-6 h-12 rounded-lg bg-transparent hover:bg-white/10 transition-colors shadow-[0_0_0_1px_rgba(255,255,255,0.3)] text-white text-base font-semibold"
                 >
                   Saya sudah punya akun
-                </button>
+                </Link>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer id="kontak" className="w-full border-t border-slate-200 bg-[#F8FAFC]">
-        <div className="mx-auto max-w-[1280px] py-14 px-6 grid grid-cols-1 md:grid-cols-3 gap-10">
-          {/* Brand Column */}
-          <div>
-            <div className="flex items-center gap-2.5">
-              <img
-                src="/Image.png"
-                className="w-[59px] h-10 object-contain"
-                alt="Logo Langsung Terbit"
-              />
-              <div className="flex flex-col items-start">
-                <span className="text-[#0F172B] text-[15px] font-extrabold leading-[15px] tracking-[0.06em]">
-                  Langsung Terbit
-                </span>
-                <span className="mt-1 text-[#62748E] text-[10px] font-semibold leading-[10px] tracking-[0.14em]">
-                  CV · Penerbit Buku
-                </span>
-              </div>
-            </div>
-            <p className="mt-4 text-[#45556C] text-sm leading-[22.75px] max-w-[320px]">
-              Penerbit buku untuk akademisi, pendidik, mahasiswa, dan masyarakat
-              umum — dari naskah hingga buku ber-ISBN.
-            </p>
-            <div className="mt-4 space-y-2.5">
-              <div className="flex items-start gap-3">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-4 h-4 mt-0.5 shrink-0"
+      <Modal
+        open={Boolean(detailPaket)}
+        onClose={() => setDetailPaket(null)}
+        title={detailPaket?.name}
+        subtitle={
+          detailPaket ? `${detailPaket.label} · ${detailPaket.price}` : undefined
+        }
+        size="lg"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDetailPaket(null)}
+              className="btn-ghost"
+            >
+              Tutup
+            </button>
+            <Link
+              to="/register"
+              onClick={() => setDetailPaket(null)}
+              className="btn-primary"
+            >
+              Pilih Paket
+            </Link>
+          </div>
+        }
+      >
+        {detailPaket && (
+          <div className="space-y-5">
+            <p className="text-sm leading-6 text-muted">{detailPaket.description}</p>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
+                  Biaya Paket
+                </p>
+                <p className="mt-1 text-2xl font-bold leading-8 text-ink">
+                  {detailPaket.price}
+                </p>
+                <p
+                  className={`mt-0.5 text-sm ${
+                    detailPaket.priceNoteGreen
+                      ? "font-semibold text-emerald-600"
+                      : "text-muted-light"
+                  }`}
                 >
-                  <path
-                    d="M13.3333 6.66667C13.3333 9.99534 9.64067 13.462 8.40067 14.5327C8.28515 14.6195 8.14453 14.6665 8 14.6665C7.85547 14.6665 7.71485 14.6195 7.59933 14.5327C6.35933 13.462 2.66667 9.99534 2.66667 6.66667C2.66667 5.25218 3.22857 3.89563 4.22876 2.89543C5.22896 1.89524 6.58551 1.33334 8 1.33334C9.41449 1.33334 10.771 1.89524 11.7712 2.89543C12.7714 3.89563 13.3333 5.25218 13.3333 6.66667Z"
-                    stroke="#284870"
-                    strokeWidth="1.33333"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle
-                    cx="8"
-                    cy="6.66667"
-                    r="2"
-                    stroke="#284870"
-                    strokeWidth="1.33333"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <p className="text-[#45556C] text-sm leading-5">
-                  Jl. Kaliurang Km 7,5 No. 12, Sleman, D.I. Yogyakarta 55581
+                  {detailPaket.priceNote}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-4 h-4 shrink-0"
-                >
-                  <rect
-                    x="1.33333"
-                    y="2.66667"
-                    width="13.3333"
-                    height="10.6667"
-                    rx="1.33333"
-                    stroke="#284870"
-                    strokeWidth="1.33333"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M14.6667 4.66667L8.67267 8.48467C8.46927 8.60281 8.23823 8.66504 8.003 8.66504C7.76778 8.66504 7.53674 8.60281 7.33334 8.48467L1.33334 4.66667"
-                    stroke="#284870"
-                    strokeWidth="1.33333"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <a
-                  href="mailto:naskah@literasilangsungterbit.id"
-                  className="text-[#45556C] hover:text-[#1E3A5F] text-sm leading-5"
-                >
-                  naskah@literasilangsungterbit.id
-                </a>
+
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                  {detailPaket.authorsBadge}
+                </span>
+                {detailPaket.hakiIncluded === true && (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                    Termasuk HAKI
+                  </span>
+                )}
+                {detailPaket.hakiOptional && (
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-500/30">
+                    HAKI opsional
+                  </span>
+                )}
+                {detailPaket.hakiIncluded === false &&
+                  !detailPaket.hakiOptional && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-500/20">
+                      Belum termasuk HAKI
+                    </span>
+                  )}
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                  ISBN
+                </span>
               </div>
             </div>
-          </div>
 
-          {/* Hubungi Admin Column */}
-          <div>
-            <p className="text-[#0F172B] text-sm font-semibold leading-5">
-              Hubungi Admin
-            </p>
-            <div className="mt-4 flex flex-col gap-2 max-w-[320px]">
-              {[
-                { label: "WhatsApp Admin 1", number: "0838-9236-3757", href: "https://wa.me/6283892363757" },
-                { label: "WhatsApp Admin 2", number: "0838-9236-3731", href: "https://wa.me/6283892363731" },
-              ].map((wa) => (
-                <a
-                  key={wa.label}
-                  href={wa.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex min-h-[48px] py-1.5 px-3 items-center gap-2.5 rounded-lg border border-emerald-200 bg-[#F0FDF4] hover:bg-emerald-100/60 transition-colors"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="w-4 h-4 shrink-0"
+            <section>
+              <h4 className="text-sm font-semibold text-ink">Ketentuan Paket</h4>
+              <ul className="mt-2 space-y-2">
+                {detailPaket.details.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 text-sm leading-6 text-muted"
                   >
-                    <path
-                      d="M1.99467 10.8946C2.0927 11.1419 2.11452 11.4128 2.05734 11.6726L1.34734 13.866C1.32446 13.9772 1.33037 14.0924 1.36452 14.2007C1.39867 14.309 1.45991 14.4068 1.54245 14.4848C1.62498 14.5628 1.72608 14.6184 1.83614 14.6464C1.9462 14.6744 2.06158 14.6738 2.17134 14.6446L4.44667 13.9793C4.69181 13.9307 4.94569 13.9519 5.17934 14.0406C6.60293 14.7054 8.21558 14.8461 9.73277 14.4378C11.25 14.0295 12.5742 13.0984 13.4718 11.8089C14.3694 10.5193 14.7828 8.95423 14.6389 7.38966C14.495 5.82509 13.8031 4.3616 12.6854 3.25742C11.5676 2.15324 10.0958 1.47932 8.52959 1.35456C6.96338 1.2298 5.40343 1.66221 4.12496 2.57552C2.8465 3.48882 1.93169 4.82432 1.54193 6.34638C1.15217 7.86845 1.31252 9.47926 1.99467 10.8946Z"
-                      stroke="#00A63E"
-                      strokeWidth="1.33333"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  <div className="flex flex-col">
-                    <span className="text-[#016630] text-sm font-semibold leading-[17.5px]">
-                      {wa.label}
-                    </span>
-                    <span className="text-[#008236] text-xs leading-4">
-                      {wa.number}
-                    </span>
-                  </div>
-                </a>
-              ))}
-            </div>
-            <p className="mt-3 text-[#45556C] text-sm leading-5 max-w-[280px]">
-              Senin–Jumat, 08.00–16.00 WIB · Sabtu, 08.00–12.00 WIB
-            </p>
-          </div>
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E3A5F]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-          {/* Social & Store Column */}
-          <div>
-            <p className="text-[#0F172B] text-sm font-semibold leading-5">
-              Ikuti &amp; belanja buku kami
-            </p>
-            <div className="mt-4 flex flex-col gap-2">
-              <a
-                href="https://shopee.co.id/literasilangsungterbit"
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-h-[44px] items-center gap-3 rounded-lg hover:bg-slate-100 px-1 -mx-1 transition-colors"
-              >
-                <div className="flex justify-center items-center rounded-lg bg-[#FFEDD4] w-9 h-9 shrink-0">
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="w-4 h-4"
+            <section>
+              <h4 className="text-sm font-semibold text-ink">Fasilitas</h4>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {detailPaket.benefits.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2 text-sm leading-6 text-muted"
                   >
-                    <path
-                      d="M4 1.33333L2 4V13.3333C2 13.687 2.14048 14.0261 2.39052 14.2761C2.64057 14.5262 2.97971 14.6667 3.33333 14.6667H12.6667C13.0203 14.6667 13.3594 14.5262 13.6095 14.2761C13.8595 14.0261 14 13.687 14 13.3333V4L12 1.33333H4Z"
-                      stroke="#CA3500"
-                      strokeWidth="1.33333"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M2 4H14"
-                      stroke="#CA3500"
-                      strokeWidth="1.33333"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M10.6667 6.66667C10.6667 7.37391 10.3857 8.05219 9.88562 8.55229C9.38552 9.05238 8.70724 9.33333 8 9.33333C7.29276 9.33333 6.61448 9.05238 6.11438 8.55229C5.61428 8.05219 5.33333 7.37391 5.33333 6.66667"
-                      stroke="#CA3500"
-                      strokeWidth="1.33333"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-                <div>
-                  <p className="text-[#62748E] text-xs leading-4">Shopee</p>
-                  <p className="text-[#314158] text-sm font-semibold leading-5">
-                    literasilangsungterbit
-                  </p>
-                </div>
-              </a>
+                    <CheckIcon className="mt-1 h-4 w-4 shrink-0" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-              <a
-                href="https://www.youtube.com/@langsungterbit"
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-h-[44px] items-center gap-3 rounded-lg hover:bg-slate-100 px-1 -mx-1 transition-colors"
-              >
-                <div className="flex justify-center items-center rounded-lg bg-[#FFE2E2] w-9 h-9 shrink-0">
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="w-4 h-4"
+            <section className="rounded-xl border border-blue-200 bg-[#EFF6FF] px-4 py-4">
+              <h4 className="text-sm font-semibold text-[#162456]">Catatan Umum</h4>
+              <ul className="mt-2 space-y-1.5">
+                {NOTE_PAKET.map((note) => (
+                  <li
+                    key={note}
+                    className="flex items-start gap-2 text-sm leading-6 text-[#1C398E]"
                   >
-                    <circle cx="8" cy="8" r="6.66667" stroke="#C10007" strokeWidth="1.33333" />
-                    <path
-                      d="M6.66667 5.33334L10.6667 8L6.66667 10.6667V5.33334Z"
-                      stroke="#C10007"
-                      strokeWidth="1.33333"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-                <div>
-                  <p className="text-[#62748E] text-xs leading-4">YouTube</p>
-                  <p className="text-[#314158] text-sm font-semibold leading-5">
-                    @langsungterbit
-                  </p>
-                </div>
-              </a>
-
-              <a
-                href="https://www.youtube.com/@langsungterbit"
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-h-[44px] items-center gap-2 rounded-lg text-[#1E3A5F] hover:underline px-1 -mx-1"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-4 h-4 shrink-0"
-                >
-                  <path
-                    d="M3.33333 3.33324C3.33326 3.09864 3.39509 2.86816 3.51258 2.6651C3.63008 2.46204 3.79907 2.29357 4.0025 2.1767C4.20592 2.05984 4.43658 1.99872 4.67119 1.99952C4.90579 2.00032 5.13603 2.063 5.33866 2.18124L13.3367 6.84657C13.5385 6.96369 13.7061 7.13174 13.8226 7.33391C13.9392 7.53608 14.0006 7.7653 14.0008 7.99867C14.001 8.23203 13.94 8.46135 13.8238 8.66373C13.7076 8.8661 13.5403 9.03444 13.3387 9.15191L5.33866 13.8186C5.13603 13.9368 4.90579 13.9995 4.67119 14.0003C4.43658 14.0011 4.20592 13.94 4.0025 13.8231C3.79907 13.7062 3.63008 13.5378 3.51258 13.3347C3.39509 13.1317 3.33326 12.9012 3.33333 12.6666V3.33324Z"
-                    stroke="#1E3A5F"
-                    strokeWidth="1.33333"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span className="text-sm font-semibold leading-5">
-                  Tonton Video Ulasan Buku
-                </span>
-              </a>
-            </div>
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#155DFC]" />
+                    <span>{note}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
-        </div>
+        )}
+      </Modal>
 
-        <div className="border-t border-slate-200 py-5 px-6 text-center">
-          <p className="text-[#62748E] text-sm leading-5">
-            © 2026 CV. Literasi Langsung Terbit. Hak cipta dilindungi.
-          </p>
-        </div>
-      </footer>
+      {/* Footer */}
+      <PublicFooter />
     </div>
   );
 }

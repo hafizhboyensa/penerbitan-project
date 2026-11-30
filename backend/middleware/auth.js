@@ -26,8 +26,22 @@ export const protect = async (req, res, next) => {
     }
 }
 
+// Hierarki role: super_admin mewarisi seluruh akses admin, dan admin
+// mewarisi seluruh akses penulis. Jadi cukup menulis authorize('admin')
+// untuk membuka akses ke admin sekaligus super admin.
+const ROLE_LEVEL = {
+    penulis: 1,
+    admin: 2,
+    super_admin: 3,
+};
+
 export const authorize = (...roles) => (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    const levelPengguna = ROLE_LEVEL[req.user?.role] ?? 0;
+    const levelMinimal = Math.min(
+        ...roles.map((role) => ROLE_LEVEL[role] ?? Infinity)
+    );
+
+    if (!req.user || levelPengguna < levelMinimal) {
         return res.status(403).json({ message: "Forbidden: akses ditolak" });
     }
     next();
