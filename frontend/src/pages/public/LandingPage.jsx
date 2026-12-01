@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PublicNavbar from "../../components/layout/PublicNavbar";
 import PublicFooter from "../../components/layout/PublicFooter";
 import Modal from "../../components/ui/Modal";
+import api from "../../lib/api";
+import { formatRupiah } from "../../lib/format";
 
 const CheckIcon = ({ className = "w-4 h-4 shrink-0" }) => (
   <svg
@@ -556,8 +558,105 @@ const PACKAGES = [
   },
 ];
 
-const NOTE_PAKET = [
-  "Ukuran buku A5.",
+const WARNA_PAKET = [
+  { topBarColor: "bg-[#FE9A00]", iconBg: "bg-[#FEF3C6]", stroke: "#BB4D00" },
+  { topBarColor: "bg-[#0084D1]", iconBg: "bg-[#DFF2FE]", stroke: "#0069A8" },
+  { topBarColor: "bg-[#009966]", iconBg: "bg-[#D0FAE5]", stroke: "#007A55" },
+  { topBarColor: "bg-[#C800DE]", iconBg: "bg-[#FAE8FF]", stroke: "#A800B7" },
+  { topBarColor: "bg-[#0092B8]", iconBg: "bg-[#CEFAFE]", stroke: "#007595" },
+  { topBarColor: "bg-[#1E3A5F]", iconBg: "bg-[#DBEAFE]", stroke: "#1E3A5F" },
+];
+
+const IkonPaket = ({ warna }) => (
+  <svg
+    viewBox="0 0 20 20"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className="w-5 h-5"
+  >
+    <path
+      d="M4.16667 3.33333H15.8333C16.2754 3.33333 16.6993 3.50893 17.0118 3.82149C17.3244 4.13405 17.5 4.55797 17.5 5V15C17.5 15.442 17.3244 15.8659 17.0118 16.1785C16.6993 16.4911 16.2754 16.6667 15.8333 16.6667H4.16667C3.72464 16.6667 3.30072 16.4911 2.98816 16.1785C2.67559 15.8659 2.5 15.442 2.5 15V5C2.5 4.55797 2.67559 4.13405 2.98816 3.82149C3.30072 3.50893 3.72464 3.33333 4.16667 3.33333Z"
+      stroke={warna}
+      strokeWidth="1.66667"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M2.5 8.33333H17.5"
+      stroke={warna}
+      strokeWidth="1.66667"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M6.66667 12.5H8.33333"
+      stroke={warna}
+      strokeWidth="1.66667"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/**
+ * Ubah data layanan dari API menjadi bentuk kartu landing page.
+ * Detail dekoratif (fitur, benefit, warna) memakai data statis sebagai
+ * padanan berdasarkan urutan/nama paket, sedangkan nama, deskripsi, dan
+ * harga selalu berasal dari API.
+ */
+const kePaketLanding = (layanan, index) => {
+  const statis =
+    PACKAGES.find(
+      (p) =>
+        p.name.toLowerCase() === String(layanan.nama_layanan).toLowerCase()
+    ) ?? PACKAGES[index % PACKAGES.length];
+
+  const warna = WARNA_PAKET[index % WARNA_PAKET.length];
+  const perBab = layanan.satuan === "bab";
+  const harga = Number(layanan.biaya || 0);
+  const biayaPertama = Number(layanan.biaya_pertama || harga);
+
+  return {
+    id: layanan.id_layanan,
+    label: `Paket ${index + 1}`,
+    name: layanan.nama_layanan,
+    description: layanan.deskripsi || statis?.description || "",
+    price: perBab ? `${formatRupiah(harga)} / bab` : formatRupiah(harga),
+    priceSubtle: perBab,
+    priceNote: perBab
+      ? `Bab 1 ${formatRupiah(biayaPertama)} · bab berikutnya ${formatRupiah(harga)}`
+      : layanan.termasuk_haki
+        ? "Sudah termasuk HAKI & ISBN"
+        : "Sudah termasuk ISBN",
+    priceNoteGreen: Boolean(statis?.priceNoteGreen),
+    topBarColor: warna.topBarColor,
+    iconBg: warna.iconBg,
+    badge: statis?.badge ?? null,
+    authorsBadge: layanan.maks_penulis
+      ? `Maks. ${layanan.maks_penulis} penulis`
+      : "1 penulis per bab",
+    hakiIncluded: layanan.termasuk_haki ? true : perBab ? null : false,
+    hakiOptional: false,
+    hakiNote: null,
+    features:
+      statis?.features ??
+      [
+        perBab ? "1 penulis 1 bab" : "Full 1 buku",
+        layanan.termasuk_haki ? "Termasuk HAKI" : "Belum termasuk HAKI",
+        "Sudah termasuk ISBN",
+      ],
+    details:
+      statis?.details ??
+      [
+        layanan.deskripsi || layanan.nama_layanan,
+        `Biaya ${formatRupiah(harga)}${perBab ? " per bab" : ""}.`,
+      ],
+    benefits: statis?.benefits ?? ["Buku ber-ISBN", "E-book ber-ISBN"],
+    icon: <IkonPaket warna={warna.stroke} />,
+  };
+};
+
+const NOTE_PAKET = [  "Ukuran buku A5.",
   "Minimal 70 halaman, maksimal 200 halaman.",
   "Free buku cetak untuk maksimal 200 halaman.",
   "Semua paket sudah termasuk ISBN.",
@@ -606,6 +705,30 @@ export default function LandingPage() {
   const carouselRef = useRef(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [detailPaket, setDetailPaket] = useState(null);
+  const [paketAPI, setPaketAPI] = useState(null);
+
+  useEffect(() => {
+    let aktif = true;
+
+    api
+      .get("/layanan")
+      .then((res) => {
+        if (!aktif) return;
+        const data = res.data.layanan ?? [];
+        if (data.length > 0) {
+          setPaketAPI(data.map(kePaketLanding));
+        }
+      })
+      .catch(() => {
+        // Fallback ke daftar statis bila API tidak tersedia.
+      });
+
+    return () => {
+      aktif = false;
+    };
+  }, []);
+
+  const daftarPaket = paketAPI ?? PACKAGES;
 
   const handleScroll = () => {
     const el = carouselRef.current;
@@ -1042,7 +1165,7 @@ export default function LandingPage() {
               onScroll={handleScroll}
               className="no-scrollbar flex items-stretch gap-6 overflow-x-auto scroll-smooth pt-2 pb-6 pr-12 snap-x snap-mandatory"
             >
-              {PACKAGES.map((pkg) => (
+              {daftarPaket.map((pkg) => (
                 <div
                   key={pkg.id}
                   className="snap-start shrink-0 w-[320px] sm:w-[340px] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden relative p-6"

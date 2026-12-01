@@ -1,22 +1,16 @@
-import { Pool } from 'pg';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import { Pool } from "pg";
+import env from "./env.js";
 
 const pool = new Pool({
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-})
-
-pool.on("connect", () => {
-    console.log("Connected to the database")
-})
+  host: env.db.host,
+  port: env.db.port,
+  database: env.db.database,
+  user: env.db.user,
+  password: env.db.password,
+});
 
 pool.on("error", (err) => {
-    console.log("Database error", err);
+  console.error("Database error", err);
 });
 
 export default pool;

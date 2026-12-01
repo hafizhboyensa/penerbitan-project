@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { getHomePath } from "../../utils/roles";
+import { useLogo } from "../../lib/logo";
 
 const NAV_LINKS = [
   { href: "#tentang", label: "Tentang Kami" },
@@ -15,13 +16,14 @@ const NAV_LINKS = [
  */
 const PublicNavbar = () => {
   const { user, logout } = useAuth();
+  const logo = useLogo();
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between gap-6 px-6">
         <a href="#top" className="flex shrink-0 items-center gap-2.5 rounded-lg">
           <img
-            src="/Image(1).png"
+            src={logo}
             className="h-10 w-[59px] object-contain"
             alt="Logo Langsung Terbit"
           />
@@ -90,13 +92,16 @@ const PublicNavbar = () => {
  * Navbar halaman autentikasi (login & register).
  * Latar biru semi-transparan dengan blur, tetap menempel saat halaman di-scroll.
  */
-export const PublicAuthNavbar = () => (
+export const PublicAuthNavbar = () => {
+  const logo = useLogo();
+
+  return (
   <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#1E3A5F]/90 backdrop-blur-md">
     <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-6 py-5">
       <Link to="/" className="flex items-center gap-2.5 rounded-lg">
         <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg bg-white px-1.5 shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)]">
           <img
-            src="/Image.png"
+            src={logo}
             className="h-[30px] w-11 object-contain"
             alt="Logo Langsung Terbit"
           />
@@ -140,6 +145,7 @@ export const PublicAuthNavbar = () => (
       </Link>
     </div>
   </header>
-);
+  );
+};
 
 export default PublicNavbar;

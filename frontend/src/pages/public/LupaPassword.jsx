@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PublicAuthNavbar } from "../../components/layout/PublicNavbar";
 import { PublicAuthFooter } from "../../components/layout/PublicFooter";
+import api, { getErrorMessage } from "../../lib/api";
 import { deteksiIdentifier } from "../../lib/validasi";
 import {
   IconArrowLeft,
@@ -57,11 +58,13 @@ const TombolKembali = () => (
  *   3. buat kata sandi baru
  *   4. selesai
  *
- * Catatan: pengiriman tautan & penyimpanan sandi belum terhubung ke API.
- * Lihat komentar TODO di dalam handler.
+ * Tautan reset memakai token dari email:
+ *   /reset-password?token=...
  */
 export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAwal = "" }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token") ?? "";
 
   const [langkah, setLangkah] = useState(langkahAwal);
   const [identifier, setIdentifier] = useState(identifierAwal);
@@ -72,10 +75,52 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
   const [lihatKonfirmasi, setLihatKonfirmasi] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [memuatToken, setMemuatToken] = useState(false);
+  const [tokenValid, setTokenValid] = useState(
+    langkahAwal === LANGKAH.SANDI ? false : null
+  );
+  const [pesanUlang, setPesanUlang] = useState("");
 
-  const handleKirim = (e) => {
+  useEffect(() => {
+    if (langkahAwal !== LANGKAH.SANDI) return undefined;
+
+    if (!token) {
+      setError("Tautan reset tidak ditemukan. Silakan minta tautan baru.");
+      setTokenValid(false);
+      return undefined;
+    }
+
+    let aktif = true;
+    setMemuatToken(true);
+    setError("");
+
+    api
+      .get(`/auth/reset-password/${encodeURIComponent(token)}`)
+      .then((res) => {
+        if (!aktif) return;
+        setTujuan(res.data.email || "");
+        setTokenValid(true);
+      })
+      .catch((err) => {
+        if (!aktif) return;
+        setError(
+          getErrorMessage(err, "Tautan reset tidak valid atau sudah kedaluwarsa.")
+        );
+        setTokenValid(false);
+      })
+      .finally(() => {
+        if (aktif) setMemuatToken(false);
+      });
+
+    return () => {
+      aktif = false;
+    };
+  }, [langkahAwal, token]);
+
+  const handleKirim = async (e) => {
     e.preventDefault();
     setError("");
+    setPesanUlang("");
 
     const kunci = identifier.trim();
     if (!kunci) {
@@ -88,18 +133,29 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
     }
 
     setLoading(true);
-    // TODO: ganti dengan POST /api/auth/forgot-password saat endpoint tersedia.
-    setTimeout(() => {
+    try {
+      await api.post("/auth/forgot-password", { identifier: kunci });
       setTujuan(kunci);
       setLangkah(LANGKAH.TERKIRIM);
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengirim tautan reset."));
+    } finally {
       setLoading(false);
-    }, 500);
+    }
   };
 
-  const handleSimpan = (e) => {
+  const handleSimpan = async (e) => {
     e.preventDefault();
     setError("");
 
+    if (!token) {
+      setError("Tautan reset tidak ditemukan. Silakan minta tautan baru.");
+      return;
+    }
+    if (!tokenValid) {
+      setError("Tautan reset tidak valid atau sudah kedaluwarsa.");
+      return;
+    }
     if (sandiBaru.length < 8) {
       setError("Kata sandi minimal 8 karakter.");
       return;
@@ -110,17 +166,30 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
     }
 
     setLoading(true);
-    // TODO: ganti dengan POST /api/auth/reset-password saat endpoint tersedia.
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      await api.post("/auth/reset-password", { token, password: sandiBaru });
       setLangkah(LANGKAH.SELESAI);
-    }, 500);
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memperbarui kata sandi."));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const kirimUlang = () => {
+  const kirimUlang = async () => {
     setError("");
+    setPesanUlang("");
     setLoading(true);
-    setTimeout(() => setLoading(false), 500);
+    try {
+      await api.post("/auth/forgot-password", {
+        identifier: tujuan || identifier,
+      });
+      setPesanUlang("Tautan reset telah dikirim ulang.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengirim ulang tautan reset."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -208,20 +277,34 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
               </div>
 
               <h1 className="mt-6 text-center text-[#0F172B] text-2xl font-bold leading-8">
-                Periksa email atau WhatsApp Anda
+                Periksa email Anda
               </h1>
               <p className="mt-3 text-center text-[#45556C] text-sm sm:text-base leading-[26px]">
-                Jika akun terdaftar, tautan reset telah dikirim ke{" "}
-                <span className="font-semibold break-words text-[#1E3A5F]">
-                  {tujuan}
-                </span>
+                Jika akun terdaftar, tautan reset telah dikirim ke email
+                terdaftar
+                {tujuan ? (
+                  <>
+                    {" "}
+                    untuk akun{" "}
+                    <span className="font-semibold break-words text-[#1E3A5F]">
+                      {tujuan}
+                    </span>
+                  </>
+                ) : null}
                 . Tautan berlaku selama 30 menit.
               </p>
 
+              {pesanUlang && (
+                <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-center text-sm text-emerald-700">
+                  {pesanUlang}
+                </p>
+              )}
+
               <div className="mt-8 space-y-3">
-                <Link to="/reset-password" className="btn-primary w-full">
-                  Saya sudah punya tautan reset
-                </Link>
+                <p className="text-center text-sm text-[#45556C]">
+                  Buka tautan yang dikirim ke email untuk membuat kata sandi
+                  baru.
+                </p>
                 <button
                   type="button"
                   onClick={kirimUlang}
@@ -252,6 +335,25 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
                 {tujuan ? `Untuk akun ${tujuan}. ` : ""}
                 Gunakan kata sandi yang kuat dan belum pernah dipakai.
               </p>
+
+              {memuatToken && (
+                <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-[#45556C]">
+                  Memeriksa tautan reset…
+                </p>
+              )}
+
+              {!memuatToken && tokenValid === false && (
+                <p className="mt-4 text-sm text-[#45556C]">
+                  Tautan tidak valid atau sudah kedaluwarsa.{" "}
+                  <Link
+                    to="/lupa-password"
+                    className="font-semibold text-[#1E3A5F] hover:underline"
+                  >
+                    Minta tautan baru
+                  </Link>
+                  .
+                </p>
+              )}
 
               <form onSubmit={handleSimpan} className="mt-6 space-y-5">
                 <PesanError pesan={error} />
@@ -330,7 +432,7 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || memuatToken || tokenValid !== true}
                   className="w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
                 >
                   {loading ? "Menyimpan…" : "Simpan Kata Sandi Baru"}

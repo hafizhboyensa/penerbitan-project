@@ -1,54 +1,101 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
-import Modal from "../../components/ui/Modal";
 import Pagination from "../../components/ui/Pagination";
 import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
-import { IconEye, IconSearch, IconTrash } from "../../components/icons";
-import { semuaNaskah } from "./dashboardData";
+import {
+  IconRefresh,
+  IconSearch,
+} from "../../components/icons";
+import api, { getErrorMessage } from "../../lib/api";
+import { naskahKeUI, statusKeUI } from "../../lib/admin";
 
 const PER_HALAMAN = 8;
-const TAHAP = [
-  "Naskah Diterima",
-  "Proses Editing",
-  "Pengajuan ISBN",
-  "Proses Cetak",
-  "Terbit",
+
+/** Pilihan filter cepat antrean kerja. */
+const FILTER_ANTREAN = [
+  { id: "semua", label: "Semua Naskah" },
+  { id: "tindak", label: "Perlu Ditindak" },
+  { id: "bayar", label: "Menunggu Pembayaran" },
 ];
-const STATUS = [...TAHAP, "Perlu Revisi"];
-const TAHAP_ANGKA = {
-  "Naskah Diterima": 1,
-  "Proses Editing": 2,
-  "Pengajuan ISBN": 3,
-  "Proses Cetak": 4,
-  Terbit: 5,
-  "Perlu Revisi": 1,
-};
 
 const KelolaNaskah = () => {
-  const [data, setData] = useState(semuaNaskah);
+  const navigate = useNavigate();
+
+  const [data, setData] = useState([]);
+  const [statusList, setStatusList] = useState([]);
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("Semua status");
   const [layanan, setLayanan] = useState("Semua layanan");
+  const [antrean, setAntrean] = useState("semua");
   const [page, setPage] = useState(1);
-  const [pesan, setPesan] = useState("");
 
-  const [detail, setDetail] = useState(null);
-  const [editStatus, setEditStatus] = useState("");
-  const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
+  const muat = useCallback(async () => {
+    setMemuat(true);
+    setError("");
+    try {
+      const [resNaskah, resStatus] = await Promise.all([
+        api.get("/admin/naskah"),
+        api.get("/admin/status"),
+      ]);
+      setData((resNaskah.data.naskah ?? []).map(naskahKeUI));
+      setStatusList((resStatus.data.status ?? []).map(statusKeUI));
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat data naskah."));
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muat();
+  }, [muat]);
 
   useEffect(() => {
     setPage(1);
-  }, [q, status, layanan]);
+  }, [q, status, layanan, antrean]);
+
+  /** Peta id_status -> urutan, untuk mengenali naskah yang masih di tahap awal. */
+  const urutanPerStatus = useMemo(() => {
+    const peta = new Map();
+    statusList.forEach((s) => peta.set(s.id_status, s.urutan));
+    return peta;
+  }, [statusList]);
+
+  const urutanAwal = useMemo(() => {
+    const terhubung = statusList.filter((s) => s.terhubung).sort((a, b) => a.urutan - b.urutan);
+    return terhubung[0]?.urutan ?? 1;
+  }, [statusList]);
+
+  /** Naskah butuh tindakan bila pembayaran belum dikonfirmasi atau masih di tahap awal. */
+  const perluTindakan = useCallback(
+    (n) =>
+      n.statusPembayaran === "menunggu" ||
+      (urutanPerStatus.get(n.idStatus) ?? 99) <= urutanAwal,
+    [urutanPerStatus, urutanAwal]
+  );
 
   const daftarLayanan = useMemo(
     () => ["Semua layanan", ...Array.from(new Set(data.map((n) => n.paket)))],
     [data]
   );
 
+  const jumlahPerluTindakan = useMemo(
+    () => data.filter(perluTindakan).length,
+    [data, perluTindakan]
+  );
+
+  const jumlahMenungguBayar = useMemo(
+    () => data.filter((n) => n.statusPembayaran === "menunggu").length,
+    [data]
+  );
+
   const hasil = useMemo(() => {
     const kata = q.trim().toLowerCase();
-    return data.filter((n) => {
+    const hasilSaring = data.filter((n) => {
       const cocokKata =
         !kata ||
         [n.kode, n.judul, n.penulis, n.institusi].some((v) =>
@@ -56,49 +103,78 @@ const KelolaNaskah = () => {
         );
       const cocokStatus = status === "Semua status" || n.status === status;
       const cocokLayanan = layanan === "Semua layanan" || n.paket === layanan;
-      return cocokKata && cocokStatus && cocokLayanan;
+
+      let cocokAntrean = true;
+      if (antrean === "tindak") cocokAntrean = perluTindakan(n);
+      else if (antrean === "bayar") cocokAntrean = n.statusPembayaran === "menunggu";
+
+      return cocokKata && cocokStatus && cocokLayanan && cocokAntrean;
     });
-  }, [data, q, status, layanan]);
+
+    // Urutkan terbaru lebih dulu; pada filter antrean, pembayaran menunggu diprioritaskan.
+    return hasilSaring.sort((a, b) => {
+      if (antrean === "tindak" || antrean === "bayar") {
+        const aBayar = a.statusPembayaran === "menunggu" ? 0 : 1;
+        const bBayar = b.statusPembayaran === "menunggu" ? 0 : 1;
+        if (aBayar !== bBayar) return aBayar - bBayar;
+        return String(a.tanggalMentah ?? "").localeCompare(String(b.tanggalMentah ?? ""));
+      }
+      return String(b.tanggalMentah ?? "").localeCompare(String(a.tanggalMentah ?? ""));
+    });
+  }, [data, q, status, layanan, antrean, perluTindakan]);
 
   const totalPages = Math.max(1, Math.ceil(hasil.length / PER_HALAMAN));
   const halaman = Math.min(page, totalPages);
   const mulai = (halaman - 1) * PER_HALAMAN;
   const tampil = hasil.slice(mulai, mulai + PER_HALAMAN);
 
-  const bukaDetail = (item) => {
-    setDetail(item);
-    setEditStatus(item.status);
-    setKonfirmasiHapus(false);
-    setPesan("");
-  };
-
-  const simpanStatus = () => {
-    const tahap = TAHAP_ANGKA[editStatus] ?? detail.tahap;
-    setData((prev) =>
-      prev.map((n) => (n.kode === detail.kode ? { ...n, status: editStatus, tahap } : n))
-    );
-    setPesan(`Status ${detail.kode} diubah menjadi “${editStatus}” (sesi ini).`);
-    setDetail(null);
-  };
-
-  const hapusNaskah = () => {
-    setData((prev) => prev.filter((n) => n.kode !== detail.kode));
-    setPesan(`Naskah ${detail.kode} dihapus (sesi ini).`);
-    setDetail(null);
-  };
+  const daftarStatus = statusList.map((s) => s.nama);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Kelola Naskah"
-        subtitle="Seluruh naskah dari semua penulis. Super Admin dapat mengoreksi data, override status, dan menghapus naskah."
+        subtitle="Seluruh naskah dari semua penulis. Lihat detail, ubah status, konfirmasi pembayaran, dan tinjau riwayat tiap naskah."
+        action={
+          <button type="button" onClick={muat} disabled={memuat} className="btn-outline">
+            <IconRefresh className="h-4 w-4" />
+            Muat Ulang
+          </button>
+        }
       />
 
-      {pesan && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {pesan}
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
       )}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <div className="px-5 py-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
+              Perlu Ditindak
+            </p>
+            <p className="mt-1 text-2xl font-bold text-ink">{jumlahPerluTindakan}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="px-5 py-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
+              Menunggu Pembayaran
+            </p>
+            <p className="mt-1 text-2xl font-bold text-amber-600">{jumlahMenungguBayar}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="px-5 py-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
+              Total Naskah
+            </p>
+            <p className="mt-1 text-2xl font-bold text-navy-700">{data.length}</p>
+          </div>
+        </Card>
+      </div>
 
       <Card>
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
@@ -120,7 +196,7 @@ const KelolaNaskah = () => {
             className="input w-full sm:w-52"
           >
             <option>Semua status</option>
-            {STATUS.map((s) => (
+            {daftarStatus.map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
@@ -134,6 +210,27 @@ const KelolaNaskah = () => {
               <option key={s}>{s}</option>
             ))}
           </select>
+        </div>
+
+        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
+          {FILTER_ANTREAN.map((f) => {
+            const aktif = antrean === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setAntrean(f.id)}
+                aria-pressed={aktif}
+                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  aktif
+                    ? "border-navy-700 bg-navy-700 text-white"
+                    : "border-line bg-white text-muted hover:border-slate-300"
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
       </Card>
 
@@ -162,49 +259,56 @@ const KelolaNaskah = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {tampil.length === 0 && (
+              {memuat && (
+                <tr>
+                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-light">
+                    Memuat data naskah…
+                  </td>
+                </tr>
+              )}
+              {!memuat && tampil.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada naskah yang cocok dengan filter.
                   </td>
                 </tr>
               )}
-              {tampil.map((n) => (
-                <tr key={n.kode} className="hover:bg-slate-50/60">
-                  <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-muted">
-                    {n.kode}
-                  </td>
-                  <td className="max-w-[280px] px-5 py-4">
-                    <p className="text-sm font-semibold leading-5 text-ink">{n.judul}</p>
-                  </td>
-                  <td className="max-w-[190px] px-5 py-4">
-                    <p className="truncate text-sm text-ink">{n.penulis}</p>
-                    <p className="truncate text-xs text-muted-light">{n.institusi}</p>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <PaketBadge paket={n.paket} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <StatusBadge status={n.pembayaran} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <StatusBadge status={n.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
-                    {n.tanggal}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => bukaDetail(n)}
-                      className="btn-outline btn-sm"
-                    >
-                      <IconEye className="h-4 w-4" />
-                      Detail
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {!memuat &&
+                tampil.map((n) => (
+                  <tr key={n.id} className="hover:bg-slate-50/60">
+                    <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-muted">
+                      {n.kode}
+                    </td>
+                    <td className="max-w-[280px] px-5 py-4">
+                      <p className="text-sm font-semibold leading-5 text-ink">{n.judul}</p>
+                    </td>
+                    <td className="max-w-[190px] px-5 py-4">
+                      <p className="truncate text-sm text-ink">{n.penulis}</p>
+                      <p className="truncate text-xs text-muted-light">{n.institusi}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <PaketBadge paket={n.paket} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <StatusBadge status={n.pembayaran} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <StatusBadge status={n.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
+                      {n.tanggal}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/panel/naskah/${n.id}`)}
+                        className="btn-outline btn-sm"
+                      >
+                        Detail
+                      </button>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -218,102 +322,6 @@ const KelolaNaskah = () => {
           total={hasil.length}
         />
       </Card>
-
-      <Modal
-        open={Boolean(detail)}
-        onClose={() => setDetail(null)}
-        title={detail?.judul}
-        subtitle={detail ? `${detail.kode} · ${detail.tanggal}` : undefined}
-        footer={
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
-            <button
-              type="button"
-              onClick={() => (konfirmasiHapus ? hapusNaskah() : setKonfirmasiHapus(true))}
-              className={`btn ${konfirmasiHapus ? "btn-danger" : "btn-ghost text-red-600"}`}
-            >
-              <IconTrash className="h-4 w-4" />
-              {konfirmasiHapus ? "Yakin hapus?" : "Hapus Naskah"}
-            </button>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setDetail(null)} className="btn-ghost">
-                Tutup
-              </button>
-              <button type="button" onClick={simpanStatus} className="btn-primary">
-                Simpan Status
-              </button>
-            </div>
-          </div>
-        }
-      >
-        {detail && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <PaketBadge paket={detail.paket} />
-              <StatusBadge status={detail.status} />
-              <StatusBadge status={detail.pembayaran} />
-            </div>
-
-            <dl className="space-y-2 rounded-lg border border-line bg-slate-50/60 px-4 py-3 text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-light">Penulis</dt>
-                <dd className="text-right font-medium text-ink">{detail.penulis}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-light">Institusi</dt>
-                <dd className="text-right font-medium text-ink">{detail.institusi}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-light">Layanan</dt>
-                <dd className="text-right font-medium text-ink">{detail.paket}</dd>
-              </div>
-            </dl>
-
-            <div>
-              <p className="mb-3 text-sm font-semibold text-ink">Progres Penerbitan</p>
-              <div className="flex items-center gap-1.5">
-                {TAHAP.map((nama, i) => (
-                  <div key={nama} className="flex-1" title={nama}>
-                    <div
-                      className={`h-1.5 rounded-full ${
-                        i < detail.tahap ? "bg-emerald-500" : "bg-slate-200"
-                      }`}
-                    />
-                    <p className="mt-1 hidden truncate text-[10px] text-muted-light sm:block">
-                      {nama}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="override-status" className="label">
-                Override Status Naskah
-              </label>
-              <select
-                id="override-status"
-                className="input"
-                value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value)}
-              >
-                {STATUS.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-              <p className="field-hint">
-                Perubahan status hanya berlaku pada sesi ini dan belum tersimpan ke server.
-              </p>
-            </div>
-
-            {konfirmasiHapus && (
-              <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                Naskah akan dihapus dari daftar. Tekan tombol hapus sekali lagi untuk
-                melanjutkan.
-              </p>
-            )}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 };

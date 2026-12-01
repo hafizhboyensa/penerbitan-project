@@ -39,6 +39,12 @@ export const IconChevronDown = (p) => (
   </Icon>
 );
 
+export const IconChevronUp = (p) => (
+  <Icon {...p}>
+    <path d="m6 15 6-6 6 6" />
+  </Icon>
+);
+
 export const IconChevronRight = (p) => (
   <Icon {...p}>
     <path d="m9 6 6 6-6 6" />
@@ -240,6 +246,15 @@ export const IconClock = (p) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="10" />
     <path d="M12 7v5l3 2" />
+  </Icon>
+);
+
+export const IconRefresh = (p) => (
+  <Icon {...p}>
+    <path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-8.5-6" />
+    <path d="M3 12a9 9 0 0 1 9-9 9 9 0 0 1 8.5 6" />
+    <path d="M21 3v6h-6" />
+    <path d="M3 21v-6h6" />
   </Icon>
 );
 

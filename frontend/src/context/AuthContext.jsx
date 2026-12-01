@@ -42,9 +42,29 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  const updateProfile = useCallback(async (payload) => {
+    const res = await api.put("/auth/profile", payload);
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
+  const changePassword = useCallback(async (payload) => {
+    const res = await api.put("/auth/password", payload);
+    return res.data;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, setUser, loading, login, register, logout }),
-    [user, loading, login, register, logout]
+    () => ({
+      user,
+      setUser,
+      loading,
+      login,
+      register,
+      logout,
+      updateProfile,
+      changePassword,
+    }),
+    [user, loading, login, register, logout, updateProfile, changePassword]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

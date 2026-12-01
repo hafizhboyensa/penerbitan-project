@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { getErrorMessage } from "../../lib/api";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
 import Pagination from "../../components/ui/Pagination";
 import { RoleBadge, StatusBadge } from "../../components/ui/Badge";
-import { IconEye, IconPlus, IconSearch } from "../../components/icons";
+import { IconEye, IconSearch } from "../../components/icons";
 import { formatShortDate, initials } from "../../lib/format";
+import { penggunaKeUI } from "../../lib/admin";
+import { useAuth } from "../../context/AuthContext";
 
 const PER_HALAMAN = 8;
 
@@ -17,9 +19,10 @@ const CHIP = [
   { value: "super_admin", label: "Super Admin" },
 ];
 
-const FORM_KOSONG = { nama_lengkap: "", email: "", no_kontak: "", role: "penulis" };
-
 const KelolaPengguna = () => {
+  const { user: penggunaAktif } = useAuth();
+  const bolehUbah = penggunaAktif?.role === "super_admin";
+
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,25 +33,27 @@ const KelolaPengguna = () => {
   const [statusFilter, setStatusFilter] = useState("semua");
   const [page, setPage] = useState(1);
 
-  const [modal, setModal] = useState(null); // { mode: "tambah" } | { mode: "detail", user }
-  const [form, setForm] = useState(FORM_KOSONG);
+  const [modal, setModal] = useState(null); // { mode: "detail", user }
   const [formError, setFormError] = useState("");
   const [edit, setEdit] = useState({ role: "penulis", status: "Aktif" });
+  const [menyimpan, setMenyimpan] = useState(false);
+
+  const muat = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await api.get("/admin/pengguna");
+      setUsers((res.data.pengguna ?? []).map(penggunaKeUI));
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat daftar pengguna."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let aktif = true;
-    api
-      .get("/admin/users")
-      .then((res) => {
-        if (!aktif) return;
-        setUsers(res.data.map((u) => ({ ...u, status: "Aktif" })));
-      })
-      .catch((err) => aktif && setError(getErrorMessage(err, "Gagal memuat daftar pengguna.")))
-      .finally(() => aktif && setLoading(false));
-    return () => {
-      aktif = false;
-    };
-  }, []);
+    muat();
+  }, [muat]);
 
   useEffect(() => {
     setPage(1);
@@ -83,13 +88,6 @@ const KelolaPengguna = () => {
   const mulai = (halaman - 1) * PER_HALAMAN;
   const tampil = hasil.slice(mulai, mulai + PER_HALAMAN);
 
-  const bukaTambah = () => {
-    setForm(FORM_KOSONG);
-    setFormError("");
-    setPesan("");
-    setModal({ mode: "tambah" });
-  };
-
   const bukaDetail = (user) => {
     setEdit({ role: user.role, status: user.status });
     setFormError("");
@@ -97,59 +95,50 @@ const KelolaPengguna = () => {
     setModal({ mode: "detail", user });
   };
 
-  const simpanTambah = (e) => {
+  const simpanDetail = async (e) => {
     e.preventDefault();
-    if (!form.nama_lengkap.trim() || !form.email.trim()) {
-      setFormError("Nama lengkap dan email wajib diisi.");
-      return;
-    }
-    if (users.some((u) => u.email.toLowerCase() === form.email.trim().toLowerCase())) {
-      setFormError("Email sudah digunakan pengguna lain.");
-      return;
-    }
-    setUsers((prev) => [
-      {
-        id_pengguna: `lokal-${Date.now()}`,
-        nama_lengkap: form.nama_lengkap.trim(),
-        email: form.email.trim(),
-        no_kontak: form.no_kontak.trim(),
-        role: form.role,
-        status: "Aktif",
-        created_at: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
-    setModal(null);
-    setPesan("Pengguna baru ditambahkan. Data hanya tersimpan pada sesi ini.");
-  };
+    if (menyimpan) return;
 
-  const simpanDetail = (e) => {
-    e.preventDefault();
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id_pengguna === modal.user.id_pengguna ? { ...u, ...edit } : u
-      )
-    );
-    setModal(null);
-    setPesan("Perubahan pengguna disimpan pada sesi ini.");
+    setFormError("");
+    setMenyimpan(true);
+    try {
+      await api.patch(`/admin/pengguna/${modal.user.id_pengguna}`, {
+        role: edit.role,
+        aktif: edit.status === "Aktif",
+      });
+      setModal(null);
+      setPesan("Perubahan pengguna berhasil disimpan.");
+      await muat();
+    } catch (err) {
+      setFormError(getErrorMessage(err, "Gagal menyimpan perubahan pengguna."));
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Kelola Pengguna"
-        subtitle="Tambah, ubah, dan atur status akun penulis, admin, dan super admin."
-        action={
-          <button type="button" onClick={bukaTambah} className="btn-primary">
-            <IconPlus className="h-4 w-4" />
-            Tambah Pengguna
-          </button>
-        }
+        subtitle="Pantau akun penulis, admin, dan super admin. Ubah peran atau status akun (khusus super admin)."
       />
 
       {pesan && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {pesan}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {!bolehUbah && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-amber-900">
+          Hanya super admin yang dapat mengubah peran atau menonaktifkan akun. Anda tetap
+          dapat melihat seluruh daftar pengguna.
         </div>
       )}
 
@@ -306,83 +295,6 @@ const KelolaPengguna = () => {
       </Card>
 
       <Modal
-        open={modal?.mode === "tambah"}
-        onClose={() => setModal(null)}
-        title="Tambah Pengguna"
-        subtitle="Data disimpan pada sesi ini; endpoint tambah pengguna belum tersedia."
-        footer={
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setModal(null)} className="btn-ghost">
-              Batal
-            </button>
-            <button type="submit" form="form-tambah-pengguna" className="btn-primary">
-              Simpan Pengguna
-            </button>
-          </div>
-        }
-      >
-        <form id="form-tambah-pengguna" onSubmit={simpanTambah} className="space-y-4">
-          <div>
-            <label htmlFor="tambah-nama" className="label">
-              Nama Lengkap
-            </label>
-            <input
-              id="tambah-nama"
-              className="input"
-              value={form.nama_lengkap}
-              onChange={(e) => setForm({ ...form, nama_lengkap: e.target.value })}
-              placeholder="Nama lengkap pengguna"
-            />
-          </div>
-          <div>
-            <label htmlFor="tambah-email" className="label">
-              Email
-            </label>
-            <input
-              id="tambah-email"
-              type="email"
-              className="input"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="nama@contoh.com"
-            />
-          </div>
-          <div>
-            <label htmlFor="tambah-kontak" className="label">
-              Nomor WhatsApp
-            </label>
-            <input
-              id="tambah-kontak"
-              className="input"
-              value={form.no_kontak}
-              onChange={(e) => setForm({ ...form, no_kontak: e.target.value })}
-              placeholder="08xxxxxxxxxx"
-            />
-          </div>
-          <div>
-            <label htmlFor="tambah-role" className="label">
-              Role
-            </label>
-            <select
-              id="tambah-role"
-              className="input"
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
-            >
-              <option value="penulis">Penulis</option>
-              <option value="admin">Admin</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
-          </div>
-          {formError && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {formError}
-            </p>
-          )}
-        </form>
-      </Modal>
-
-      <Modal
         open={modal?.mode === "detail"}
         onClose={() => setModal(null)}
         title={modal?.user?.nama_lengkap}
@@ -392,9 +304,16 @@ const KelolaPengguna = () => {
             <button type="button" onClick={() => setModal(null)} className="btn-ghost">
               Tutup
             </button>
-            <button type="submit" form="form-detail-pengguna" className="btn-primary">
-              Simpan Perubahan
-            </button>
+            {bolehUbah && (
+              <button
+                type="submit"
+                form="form-detail-pengguna"
+                className="btn-primary"
+                disabled={menyimpan}
+              >
+                {menyimpan ? "Menyimpan…" : "Simpan Perubahan"}
+              </button>
+            )}
           </div>
         }
       >
@@ -412,6 +331,21 @@ const KelolaPengguna = () => {
               </div>
             </div>
 
+            <dl className="grid grid-cols-2 gap-3 rounded-lg border border-line px-4 py-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted-light">Institusi</dt>
+                <dd className="mt-0.5 font-medium text-ink">
+                  {modal.user.institusi || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-light">Naskah</dt>
+                <dd className="mt-0.5 font-medium text-ink">
+                  {modal.user.jumlah_naskah ?? 0} naskah
+                </dd>
+              </div>
+            </dl>
+
             <div>
               <label htmlFor="detail-role" className="label">
                 Role
@@ -420,6 +354,7 @@ const KelolaPengguna = () => {
                 id="detail-role"
                 className="input"
                 value={edit.role}
+                disabled={!bolehUbah}
                 onChange={(e) => setEdit({ ...edit, role: e.target.value })}
               >
                 <option value="penulis">Penulis</option>
@@ -436,12 +371,22 @@ const KelolaPengguna = () => {
                 id="detail-status"
                 className="input"
                 value={edit.status}
+                disabled={!bolehUbah}
                 onChange={(e) => setEdit({ ...edit, status: e.target.value })}
               >
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
               </select>
+              <p className="field-hint">
+                Akun nonaktif tidak dapat login, namun seluruh riwayat naskahnya tetap utuh.
+              </p>
             </div>
+
+            {formError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {formError}
+              </p>
+            )}
 
             <p className="field-hint">
               Dibuat: {modal.user.created_at ? formatShortDate(modal.user.created_at) : "—"}

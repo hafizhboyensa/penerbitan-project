@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
@@ -11,7 +11,8 @@ import {
   IconPrinter,
   IconWallet,
 } from "../../components/icons";
-import { notifikasiPenulis } from "./dashboardData";
+import api, { getErrorMessage } from "../../lib/api";
+import { notifikasiKeUI } from "../../lib/penulis";
 
 const JENIS = {
   diterima: { icon: IconCheckCircle, kelas: "bg-blue-50 text-blue-600" },
@@ -23,19 +24,55 @@ const JENIS = {
 };
 
 const Notifikasi = () => {
-  const [data, setData] = useState(notifikasiPenulis);
+  const [data, setData] = useState([]);
   const [tab, setTab] = useState("semua");
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
+
+  const muat = useCallback(async () => {
+    setMemuat(true);
+    setError("");
+
+    try {
+      const res = await api.get("/penulis/notifikasi");
+      setData((res.data.notifikasi ?? []).map(notifikasiKeUI));
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat notifikasi."));
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muat();
+  }, [muat]);
 
   const belumDibaca = data.filter((n) => n.belumDibaca).length;
   const tampil = tab === "belum" ? data.filter((n) => n.belumDibaca) : data;
 
-  const tandaiSatu = (id) =>
+  const tandaiSatu = async (id) => {
     setData((prev) =>
       prev.map((n) => (n.id === id ? { ...n, belumDibaca: false } : n))
     );
 
-  const tandaiSemua = () =>
+    try {
+      await api.patch(`/penulis/notifikasi/${id}/dibaca`);
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal menandai notifikasi."));
+      muat();
+    }
+  };
+
+  const tandaiSemua = async () => {
     setData((prev) => prev.map((n) => ({ ...n, belumDibaca: false })));
+
+    try {
+      await api.patch("/penulis/notifikasi/dibaca-semua");
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal menandai semua notifikasi."));
+      muat();
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -66,14 +103,30 @@ const Notifikasi = () => {
           />
         </div>
 
-        {tampil.length === 0 ? (
+        {error && (
+          <div className="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {memuat ? (
+          <div className="px-6 py-16 text-center text-sm text-muted-light">
+            Memuat notifikasi…
+          </div>
+        ) : tampil.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <IconCheckCircle className="h-6 w-6" />
             </span>
-            <p className="mt-4 text-sm font-semibold text-ink">Semua sudah dibaca</p>
+            <p className="mt-4 text-sm font-semibold text-ink">
+              {data.length === 0
+                ? "Belum ada notifikasi"
+                : "Semua sudah dibaca"}
+            </p>
             <p className="mt-1 text-sm text-muted-light">
-              Tidak ada notifikasi baru untuk saat ini.
+              {data.length === 0
+                ? "Notifikasi akan muncul setelah Anda mengirim naskah."
+                : "Tidak ada notifikasi baru untuk saat ini."}
             </p>
           </div>
         ) : (
@@ -108,12 +161,18 @@ const Notifikasi = () => {
                       )}
                     </div>
 
-                    <p className="mt-1 text-sm leading-[22px] text-muted">{n.isi}</p>
+                    <p className="mt-1 text-sm leading-[22px] text-muted">
+                      {n.isi}
+                    </p>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span className="text-xs text-slate-400">{n.waktu}</span>
                       <Link
-                        to="/penulis/status"
+                        to={
+                          n.idNaskah
+                            ? `/penulis/status?naskah=${n.idNaskah}`
+                            : "/penulis/status"
+                        }
                         className="text-xs font-semibold text-navy-700 hover:underline"
                       >
                         Lihat naskah

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../lib/api";
 import { initials, roleLabel } from "../../lib/format";
-import { notifikasiPenulis } from "../../pages/penulis/dashboardData";
+import { notifikasiKeUI } from "../../lib/penulis";
+import { useLogo } from "../../lib/logo";
 import {
   IconAlert,
   IconBell,
@@ -57,16 +59,37 @@ const linkClass = (active) =>
  */
 const PenulisNavbar = () => {
   const { user, logout } = useAuth();
+  const logo = useLogo();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState(() => notifikasiPenulis.slice(0, 3));
+  const [notifs, setNotifs] = useState([]);
+  const [unreadTotal, setUnreadTotal] = useState(0);
   const dropdownRef = useRef(null);
   const notifRef = useRef(null);
 
-  const unread = notifs.filter((item) => item.belumDibaca).length;
+  useEffect(() => {
+    let aktif = true;
+
+    api
+      .get("/penulis/notifikasi")
+      .then((res) => {
+        if (!aktif) return;
+        setNotifs(
+          (res.data.notifikasi ?? []).slice(0, 3).map(notifikasiKeUI)
+        );
+        setUnreadTotal(res.data.belum_dibaca ?? 0);
+      })
+      .catch(() => {
+        // Badge notifikasi tidak mengganggu halaman utama saat gagal dimuat.
+      });
+
+    return () => {
+      aktif = false;
+    };
+  }, [pathname, notifOpen]);
 
   useEffect(() => {
     if (!dropdownOpen) return;
@@ -121,10 +144,17 @@ const PenulisNavbar = () => {
     setDropdownOpen((v) => !v);
   };
 
-  const tandaiSemuaDibaca = () => {
+  const tandaiSemuaDibaca = async () => {
     setNotifs((prev) =>
       prev.map((item) => ({ ...item, belumDibaca: false }))
     );
+    setUnreadTotal(0);
+
+    try {
+      await api.patch("/penulis/notifikasi/dibaca-semua");
+    } catch {
+      // Biarkan status optimistis; halaman notifikasi akan memuat ulang data.
+    }
   };
 
   const handleLogout = async () => {
@@ -162,7 +192,7 @@ const PenulisNavbar = () => {
             className="flex min-w-0 items-center gap-2 rounded-lg sm:gap-2.5"
           >
             <img
-              src="/Image(1).png"
+              src={logo}
               className="h-8 w-11 shrink-0 object-contain sm:h-10 sm:w-[59px]"
               alt="Logo Langsung Terbit"
             />
@@ -206,9 +236,9 @@ const PenulisNavbar = () => {
               className="relative flex h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-slate-100 hover:text-navy-700"
             >
               <IconBell className="h-5 w-5" />
-              {unread > 0 && (
+              {unreadTotal > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
-                  {unread}
+                  {unreadTotal}
                 </span>
               )}
             </button>
@@ -223,8 +253,8 @@ const PenulisNavbar = () => {
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">Notifikasi</p>
                     <p className="text-xs text-muted-light">
-                      {unread > 0
-                        ? `${unread} belum dibaca`
+                      {unreadTotal > 0
+                        ? `${unreadTotal} belum dibaca`
                         : "Semua sudah dibaca"}
                     </p>
                   </div>
@@ -237,6 +267,11 @@ const PenulisNavbar = () => {
                   </Link>
                 </div>
 
+                {notifs.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-sm text-muted-light">
+                    Belum ada notifikasi.
+                  </p>
+                ) : (
                 <ul className="max-h-80 divide-y divide-line overflow-y-auto">
                   {notifs.map((item) => {
                     const jenis = JENIS_NOTIFIKASI[item.jenis] ?? {
@@ -277,16 +312,17 @@ const PenulisNavbar = () => {
                     );
                   })}
                 </ul>
+                )}
 
                 <div className="border-t border-line bg-slate-50/70 px-3 py-2.5">
                   <button
                     type="button"
                     onClick={tandaiSemuaDibaca}
-                    disabled={unread === 0}
+                    disabled={unreadTotal === 0}
                     className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-navy-700 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:text-muted-light disabled:hover:bg-transparent"
                   >
                     <IconCheckCircle className="h-4 w-4" />
-                    {unread === 0
+                    {unreadTotal === 0
                       ? "Semua sudah dibaca"
                       : "Tandai sudah dibaca"}
                   </button>

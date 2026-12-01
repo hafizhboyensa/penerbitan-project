@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { IconLogout, IconX } from "../icons";
+import { useLogo } from "../../lib/logo";
 
 /**
  * Sidebar untuk panel admin & super admin.
@@ -7,6 +8,7 @@ import { IconLogout, IconX } from "../icons";
  * `helpCard`: konten bantuan opsional.
  */
 const Sidebar = ({ open, onClose, items = [], groups, sectionLabel, helpCard, onLogout }) => {
+  const logo = useLogo();
   const kelompok = groups ?? [{ label: sectionLabel, items }];
 
   const panel = (
@@ -16,7 +18,7 @@ const Sidebar = ({ open, onClose, items = [], groups, sectionLabel, helpCard, on
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-14 items-center justify-center rounded-lg bg-white shadow-sm">
             <img
-              src="/Image.png"
+              src={logo}
               className="h-[30px] w-11 object-contain"
               alt="Logo Langsung Terbit"
             />

@@ -1,31 +1,48 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
-import Card from "../../components/ui/Card";
+import Card, { CardHeader } from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
-import Badge from "../../components/ui/Badge";
 import {
   IconAlert,
-  IconArrowDown,
-  IconArrowUp,
-  IconChevronRight,
+  IconChevronDown,
+  IconChevronUp,
   IconEdit,
   IconPlus,
-  IconSort,
   IconTrash,
 } from "../../components/icons";
-import { statusTahapan as dataAwal } from "./dashboardData";
+import api, { getErrorMessage } from "../../lib/api";
+import { statusKeUI } from "../../lib/admin";
 
 const FORM_KOSONG = { nama: "", deskripsi: "", terhubung: true };
 
-const StatusNaskah = () => {
-  const [data, setData] = useState(dataAwal);
+const StatusNaskahPanel = () => {
+  const [data, setData] = useState([]);
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
   const [pesan, setPesan] = useState("");
-  const [modal, setModal] = useState(null);
+
+  const [modal, setModal] = useState(null); // { mode: "tambah" } | { mode: "edit", item }
   const [form, setForm] = useState(FORM_KOSONG);
   const [formError, setFormError] = useState("");
   const [hapus, setHapus] = useState(null);
+  const [memproses, setMemproses] = useState(false);
 
-  const alur = useMemo(() => data.filter((t) => t.terhubung), [data]);
+  const muat = useCallback(async () => {
+    setMemuat(true);
+    setError("");
+    try {
+      const res = await api.get("/admin/status");
+      setData((res.data.status ?? []).map(statusKeUI));
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat status naskah."));
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muat();
+  }, [muat]);
 
   const bukaTambah = () => {
     setForm(FORM_KOSONG);
@@ -35,63 +52,86 @@ const StatusNaskah = () => {
   };
 
   const bukaEdit = (item) => {
-    setForm({ nama: item.nama, deskripsi: item.deskripsi, terhubung: item.terhubung });
+    setForm({
+      nama: item.nama,
+      deskripsi: item.deskripsi,
+      terhubung: item.terhubung,
+    });
     setFormError("");
     setPesan("");
     setModal({ mode: "edit", item });
   };
 
-  const simpan = (e) => {
+  const simpan = async (e) => {
     e.preventDefault();
-    if (!form.nama.trim()) return setFormError("Nama tahapan wajib diisi.");
+    if (memproses) return;
+    if (!form.nama.trim()) return setFormError("Nama status wajib diisi.");
 
-    if (modal.mode === "tambah") {
-      setData((prev) => [
-        ...prev,
-        {
-          id: Math.max(...prev.map((t) => t.id), 0) + 1,
-          nama: form.nama.trim(),
-          deskripsi: form.deskripsi.trim(),
-          terhubung: form.terhubung,
-        },
-      ]);
-      setPesan("Tahapan baru ditambahkan (sesi ini).");
-    } else {
-      setData((prev) =>
-        prev.map((t) =>
-          t.id === modal.item.id
-            ? { ...t, nama: form.nama.trim(), deskripsi: form.deskripsi.trim(), terhubung: form.terhubung }
-            : t
-        )
-      );
-      setPesan("Perubahan tahapan disimpan (sesi ini).");
+    setFormError("");
+    setMemproses(true);
+    try {
+      const payload = {
+        nama_status: form.nama.trim(),
+        deskripsi: form.deskripsi.trim(),
+        terhubung: form.terhubung,
+      };
+
+      if (modal.mode === "tambah") {
+        await api.post("/admin/status", payload);
+        setPesan("Status baru berhasil ditambahkan.");
+      } else {
+        await api.patch(`/admin/status/${modal.item.id_status}`, payload);
+        setPesan("Perubahan status berhasil disimpan.");
+      }
+      setModal(null);
+      await muat();
+    } catch (err) {
+      setFormError(getErrorMessage(err, "Gagal menyimpan status."));
+    } finally {
+      setMemproses(false);
     }
-
-    setModal(null);
   };
 
-  const pindah = (index, arah) => {
-    const target = index + arah;
-    if (target < 0 || target >= data.length) return;
-    setData((prev) => {
-      const salinan = [...prev];
-      [salinan[index], salinan[target]] = [salinan[target], salinan[index]];
-      return salinan;
-    });
-    setPesan("Urutan tahapan diperbarui (sesi ini).");
+  const geser = async (item, arah) => {
+    if (memproses) return;
+    setMemproses(true);
+    setError("");
+    try {
+      const res = await api.patch(`/admin/status/${item.id_status}/urutan`, { arah });
+      setData((res.data.status ?? []).map(statusKeUI));
+      setPesan(`Urutan status “${item.nama}” diperbarui.`);
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengubah urutan status."));
+    } finally {
+      setMemproses(false);
+    }
   };
 
-  const hapusTahapan = () => {
-    setData((prev) => prev.filter((t) => t.id !== hapus.id));
-    setPesan(`Tahapan “${hapus.nama}” dihapus (sesi ini).`);
-    setHapus(null);
+  const hapusStatus = async () => {
+    if (!hapus || memproses) return;
+    setMemproses(true);
+    setError("");
+    try {
+      await api.delete(`/admin/status/${hapus.id_status}`);
+      setPesan(`Status “${hapus.nama}” berhasil dihapus.`);
+      setHapus(null);
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal menghapus status."));
+      setHapus(null);
+    } finally {
+      setMemproses(false);
+    }
   };
+
+  const terhubung = data.filter((s) => s.terhubung);
+  const khusus = data.filter((s) => !s.terhubung);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Status Naskah"
-        subtitle="Master data tahapan penerbitan beserta urutannya. Gunakan tombol panah untuk mengubah urutan."
+        subtitle="Atur alur tahapan penerbitan yang tampil sebagai progres di halaman penulis."
         action={
           <button type="button" onClick={bukaTambah} className="btn-primary">
             <IconPlus className="h-4 w-4" />
@@ -106,131 +146,209 @@ const StatusNaskah = () => {
         </div>
       )}
 
-      <Card>
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="card-title">Alur Aktif</h2>
-          <p className="card-subtitle">Tahapan yang terhubung sesuai urutan.</p>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-5">
-          {alur.length === 0 && (
-            <p className="text-sm text-muted-light">Belum ada tahapan yang terhubung.</p>
-          )}
-          {alur.map((t, i) => (
-            <div key={t.id} className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-navy-700">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-navy-700 text-[10px] font-bold text-white">
-                  {i + 1}
-                </span>
-                {t.nama}
-              </span>
-              {i < alur.length - 1 && <IconChevronRight className="h-4 w-4 text-slate-300" />}
-            </div>
-          ))}
-        </div>
-      </Card>
+      )}
 
-      <Card>
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="card-title">Daftar Tahapan</h2>
-          <p className="card-subtitle">
-            Gunakan ikon panah untuk mengubah urutan. Tahapan tambahan tidak muncul di
-            alur utama penulis.
-          </p>
-        </div>
-
-        <ul className="divide-y divide-line">
-          {data.map((t, i) => (
-            <li
-              key={t.id}
-              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center"
-            >
-              <span className="hidden shrink-0 text-slate-300 sm:block" aria-hidden="true">
-                <IconSort className="h-4 w-4" />
-              </span>
-
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-navy-700">
-                {i + 1}
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-ink">{t.nama}</p>
-                  {t.terhubung ? (
-                    <Badge variant="green">Terhubung alur naskah</Badge>
-                  ) : (
-                    <Badge variant="slate" dot={false}>
-                      Tahapan tambahan
-                    </Badge>
-                  )}
-                </div>
-                <p className="mt-1 text-sm leading-6 text-muted">{t.deskripsi}</p>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => pindah(i, -1)}
-                  disabled={i === 0}
-                  aria-label={`Naikkan ${t.nama}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-200"
-                >
-                  <IconArrowUp className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => pindah(i, 1)}
-                  disabled={i === data.length - 1}
-                  aria-label={`Turunkan ${t.nama}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-200"
-                >
-                  <IconArrowDown className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => bukaEdit(t)}
-                  className="btn-ghost btn-sm"
-                >
-                  <IconEdit className="h-4 w-4" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHapus(t)}
-                  aria-label={`Hapus ${t.nama}`}
-                  className="btn-ghost btn-sm text-red-600"
-                >
-                  <IconTrash className="h-4 w-4" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-5 py-4">
-        <IconAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-        <div>
-          <p className="text-sm font-semibold text-amber-900">Status cabang</p>
-          <p className="mt-1 text-sm leading-6 text-amber-900">
-            <span className="font-semibold">Perlu Revisi</span> dapat diberikan admin di
-            tahap mana pun bila berkas belum lengkap, lalu kembali ke tahap semula setelah
-            penulis mengunggah revisi.
-          </p>
-        </div>
+      <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-5 py-4 text-sm leading-6 text-sky-900">
+        Status bertanda <span className="font-semibold">alur penerbitan</span> ikut dihitung
+        sebagai progres tahapan. Status khusus (seperti Perlu Revisi) tidak masuk alur, tetapi
+        tetap dapat dipilih admin saat mengubah status naskah.
       </div>
+
+      <Card>
+        <CardHeader
+          title="Alur Penerbitan"
+          subtitle={`${terhubung.length} tahapan terhubung`}
+        />
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left">
+            <thead>
+              <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
+                <th className="w-16 px-5 py-3">Urutan</th>
+                <th className="px-5 py-3">Nama Status</th>
+                <th className="px-5 py-3">Deskripsi</th>
+                <th className="px-5 py-3">Dipakai</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {memuat && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
+                    Memuat status naskah…
+                  </td>
+                </tr>
+              )}
+              {!memuat && terhubung.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
+                    Belum ada tahapan alur penerbitan.
+                  </td>
+                </tr>
+              )}
+              {!memuat &&
+                terhubung.map((s, index) => (
+                  <tr key={s.id_status} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-1">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-navy-700 text-xs font-semibold text-white">
+                          {index + 1}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-ink">
+                      {s.nama}
+                    </td>
+                    <td className="max-w-[360px] px-5 py-4 text-sm leading-6 text-muted">
+                      {s.deskripsi || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
+                      {s.dipakai} naskah
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => geser(s, "naik")}
+                          disabled={memproses || index === 0}
+                          title="Naikkan urutan"
+                          aria-label={`Naikkan ${s.nama}`}
+                          className="btn-ghost btn-sm disabled:text-slate-300"
+                        >
+                          <IconChevronUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => geser(s, "turun")}
+                          disabled={memproses || index === terhubung.length - 1}
+                          title="Turunkan urutan"
+                          aria-label={`Turunkan ${s.nama}`}
+                          className="btn-ghost btn-sm disabled:text-slate-300"
+                        >
+                          <IconChevronDown className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => bukaEdit(s)}
+                          className="btn-ghost btn-sm"
+                        >
+                          <IconEdit className="h-4 w-4" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHapus(s)}
+                          disabled={s.dipakai > 0}
+                          title={
+                            s.dipakai > 0
+                              ? "Status yang masih dipakai naskah tidak dapat dihapus."
+                              : "Hapus status"
+                          }
+                          className="btn-ghost btn-sm text-red-600 disabled:text-slate-300"
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Status Khusus"
+          subtitle="Tidak masuk hitungan progres, dipakai untuk kondisi di luar alur"
+        />
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left">
+            <thead>
+              <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
+                <th className="px-5 py-3">Nama Status</th>
+                <th className="px-5 py-3">Deskripsi</th>
+                <th className="px-5 py-3">Dipakai</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {!memuat && khusus.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-10 text-center text-sm text-muted-light">
+                    Tidak ada status khusus.
+                  </td>
+                </tr>
+              )}
+              {!memuat &&
+                khusus.map((s) => (
+                  <tr key={s.id_status} className="hover:bg-slate-50/60">
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+                        <IconAlert className="h-4 w-4 text-amber-500" />
+                        {s.nama}
+                      </span>
+                    </td>
+                    <td className="max-w-[360px] px-5 py-4 text-sm leading-6 text-muted">
+                      {s.deskripsi || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
+                      {s.dipakai} naskah
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => bukaEdit(s)}
+                          className="btn-ghost btn-sm"
+                        >
+                          <IconEdit className="h-4 w-4" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHapus(s)}
+                          disabled={s.dipakai > 0}
+                          title={
+                            s.dipakai > 0
+                              ? "Status yang masih dipakai naskah tidak dapat dihapus."
+                              : "Hapus status"
+                          }
+                          className="btn-ghost btn-sm text-red-600 disabled:text-slate-300"
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <Modal
         open={Boolean(modal)}
         onClose={() => setModal(null)}
-        title={modal?.mode === "edit" ? "Edit Tahapan" : "Tambah Status"}
-        subtitle="Perubahan hanya berlaku pada sesi ini."
+        title={modal?.mode === "edit" ? "Edit Status" : "Tambah Status"}
+        subtitle="Perubahan langsung tersimpan ke server."
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModal(null)} className="btn-ghost">
               Batal
             </button>
-            <button type="submit" form="form-status" className="btn-primary">
-              Simpan Tahapan
+            <button
+              type="submit"
+              form="form-status"
+              className="btn-primary"
+              disabled={memproses}
+            >
+              {memproses ? "Menyimpan…" : "Simpan Status"}
             </button>
           </div>
         }
@@ -238,14 +356,14 @@ const StatusNaskah = () => {
         <form id="form-status" onSubmit={simpan} className="space-y-4">
           <div>
             <label htmlFor="status-nama" className="label">
-              Nama Tahapan
+              Nama Status
             </label>
             <input
               id="status-nama"
               className="input"
               value={form.nama}
               onChange={(e) => setForm({ ...form, nama: e.target.value })}
-              placeholder="Contoh: Verifikasi Kelengkapan"
+              placeholder="Contoh: Proses Editing"
             />
           </div>
           <div>
@@ -258,7 +376,7 @@ const StatusNaskah = () => {
               className="input min-h-[90px] resize-y py-3"
               value={form.deskripsi}
               onChange={(e) => setForm({ ...form, deskripsi: e.target.value })}
-              placeholder="Apa yang terjadi pada tahap ini?"
+              placeholder="Penjelasan singkat status ini."
             />
           </div>
           <label className="flex items-start gap-2 text-sm text-ink">
@@ -268,8 +386,9 @@ const StatusNaskah = () => {
               onChange={(e) => setForm({ ...form, terhubung: e.target.checked })}
               className="mt-0.5 h-4 w-4 rounded border-line text-amber-500"
             />
-            Terhubung ke alur utama naskah
+            Termasuk alur penerbitan (dihitung sebagai tahap progres)
           </label>
+
           {formError && (
             <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {formError}
@@ -281,26 +400,31 @@ const StatusNaskah = () => {
       <Modal
         open={Boolean(hapus)}
         onClose={() => setHapus(null)}
-        title="Hapus Tahapan"
+        title="Hapus Status"
         subtitle={hapus?.nama}
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setHapus(null)} className="btn-ghost">
               Batal
             </button>
-            <button type="button" onClick={hapusTahapan} className="btn-danger">
-              Hapus Tahapan
+            <button
+              type="button"
+              onClick={hapusStatus}
+              disabled={memproses}
+              className="btn-danger"
+            >
+              {memproses ? "Menghapus…" : "Hapus Status"}
             </button>
           </div>
         }
       >
         <p className="text-sm leading-6 text-muted">
-          Tahapan akan dihapus dari daftar dan alur aktif. Naskah yang sedang berada pada
-          tahap ini tidak terpengaruh pada data contoh.
+          Status ini belum dipakai naskah mana pun. Setelah dihapus, status tidak lagi muncul
+          pada pilihan override di halaman Kelola Naskah.
         </p>
       </Modal>
     </div>
   );
 };
 
-export default StatusNaskah;
+export default StatusNaskahPanel;

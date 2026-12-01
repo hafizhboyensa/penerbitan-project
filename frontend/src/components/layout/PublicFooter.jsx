@@ -1,3 +1,5 @@
+import { useLogo, usePengaturan } from "../../lib/logo";
+
 const KONTAK_WHATSAPP = [
   {
     label: "WhatsApp Admin 1",
@@ -143,7 +145,26 @@ const IkonSosial = ({ jenis, color }) =>
  * Footer lengkap untuk landing page.
  * `id="kontak"` dipakai sebagai target anchor menu navbar.
  */
-const PublicFooter = ({ className = "" }) => (
+const PublicFooter = ({ className = "" }) => {
+  const logo = useLogo();
+  const pengaturan = usePengaturan();
+
+  const alamat =
+    pengaturan?.alamat ||
+    "Jl. Apel Jaya no. 68, Kel. Kuranji, Kec. Kuranji, Padang, Sumatera Barat 25157";
+  const email = pengaturan?.email || "literasilangsungterbit@gmail.com";
+  const wa = KONTAK_WHATSAPP.map((item, index) => {
+    const nomor = pengaturan?.[index === 0 ? "wa1" : "wa2"];
+    if (!nomor) return item;
+    const digit = String(nomor).replace(/\D/g, "").replace(/^0/, "62");
+    return {
+      ...item,
+      number: nomor,
+      href: `https://wa.me/${digit}`,
+    };
+  });
+
+  return (
   <footer
     id="kontak"
     className={`w-full scroll-mt-20 border-t border-slate-200 bg-[#F8FAFC] ${className}`}
@@ -153,7 +174,7 @@ const PublicFooter = ({ className = "" }) => (
       <div>
         <div className="flex items-center gap-2.5">
           <img
-            src="/Image.png"
+            src={logo}
             className="h-10 w-[59px] object-contain"
             alt="Logo Langsung Terbit"
           />
@@ -173,17 +194,15 @@ const PublicFooter = ({ className = "" }) => (
         <div className="mt-4 space-y-2.5">
           <div className="flex items-start gap-3">
             <IkonLokasi />
-            <p className="text-sm leading-5 text-[#45556C]">
-              Jl. Apel Jaya no. 68, Kel. Kuranji, Kec. Kuranji, Padang, Sumatera Barat 25157
-            </p>
+            <p className="text-sm leading-5 text-[#45556C]">{alamat}</p>
           </div>
           <div className="flex items-center gap-3">
             <IkonEmail />
             <a
-              href="mailto:literasilangsungterbit@gmail.com"
+              href={`mailto:${email}`}
               className="text-sm leading-5 text-[#45556C] hover:text-[#1E3A5F]"
             >
-              literasilangsungterbit@gmail.com
+              {email}
             </a>
           </div>
         </div>
@@ -193,10 +212,10 @@ const PublicFooter = ({ className = "" }) => (
       <div>
         <p className="text-sm font-semibold leading-5 text-[#0F172B]">Hubungi Admin</p>
         <div className="mt-4 flex max-w-[320px] flex-col gap-2">
-          {KONTAK_WHATSAPP.map((wa) => (
+          {wa.map((item) => (
             <a
-              key={wa.label}
-              href={wa.href}
+              key={item.label}
+              href={item.href}
               target="_blank"
               rel="noreferrer"
               className="flex min-h-[48px] items-center gap-2.5 rounded-lg border border-emerald-200 bg-[#F0FDF4] px-3 py-1.5 transition-colors hover:bg-emerald-100/60"
@@ -204,9 +223,9 @@ const PublicFooter = ({ className = "" }) => (
               <IkonWhatsApp />
               <div className="flex flex-col">
                 <span className="text-sm font-semibold leading-[17.5px] text-[#016630]">
-                  {wa.label}
+                  {item.label}
                 </span>
-                <span className="text-xs leading-4 text-[#008236]">{wa.number}</span>
+                <span className="text-xs leading-4 text-[#008236]">{item.number}</span>
               </div>
             </a>
           ))}
@@ -278,7 +297,8 @@ const PublicFooter = ({ className = "" }) => (
       </p>
     </div>
   </footer>
-);
+  );
+};
 
 /**
  * Footer ringkas untuk halaman autentikasi (login & register).

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Pagination from "../../components/ui/Pagination";
 import Badge, { RoleBadge } from "../../components/ui/Badge";
-import { IconAlert, IconSearch } from "../../components/icons";
+import { IconAlert, IconRefresh, IconSearch } from "../../components/icons";
 import { initials } from "../../lib/format";
-import { logAktivitas } from "./dashboardData";
+import api, { getErrorMessage } from "../../lib/api";
+import { logKeUI } from "../../lib/admin";
 
 const PER_HALAMAN = 10;
 
@@ -25,39 +26,64 @@ const AKSI_VARIANTS = {
 };
 
 const LogAktivitas = () => {
+  const [data, setData] = useState([]);
+  const [opsiAksi, setOpsiAksi] = useState([]);
+  const [opsiPengguna, setOpsiPengguna] = useState([]);
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [pengguna, setPengguna] = useState("Semua pengguna");
   const [role, setRole] = useState("Semua role");
   const [aksi, setAksi] = useState("Semua aksi");
   const [page, setPage] = useState(1);
 
+  const muat = useCallback(
+    async (signal) => {
+      setMemuat(true);
+      setError("");
+      try {
+        const res = await api.get("/admin/log", {
+          params: {
+            q: q.trim() || undefined,
+            role: role === "Semua role" ? undefined : role,
+            aksi: aksi === "Semua aksi" ? undefined : aksi,
+            pengguna: pengguna === "Semua pengguna" ? undefined : pengguna,
+          },
+          signal,
+        });
+        setData((res.data.log ?? []).map(logKeUI));
+        setOpsiAksi(res.data.opsi_aksi ?? []);
+        setOpsiPengguna(res.data.opsi_pengguna ?? []);
+      } catch (err) {
+        if (err?.code === "ERR_CANCELED") return;
+        setError(getErrorMessage(err, "Gagal memuat log aktivitas."));
+      } finally {
+        if (!signal?.aborted) setMemuat(false);
+      }
+    },
+    [q, role, aksi, pengguna]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const jeda = setTimeout(() => muat(controller.signal), 250);
+    return () => {
+      clearTimeout(jeda);
+      controller.abort();
+    };
+  }, [muat]);
+
   useEffect(() => {
     setPage(1);
   }, [q, pengguna, role, aksi]);
 
   const daftarPengguna = useMemo(
-    () => ["Semua pengguna", ...Array.from(new Set(logAktivitas.map((l) => l.pengguna)))],
-    []
+    () => ["Semua pengguna", ...opsiPengguna],
+    [opsiPengguna]
   );
-  const daftarAksi = useMemo(
-    () => ["Semua aksi", ...Array.from(new Set(logAktivitas.map((l) => l.aksi)))],
-    []
-  );
+  const daftarAksi = useMemo(() => ["Semua aksi", ...opsiAksi], [opsiAksi]);
 
-  const hasil = useMemo(() => {
-    const kata = q.trim().toLowerCase();
-    return logAktivitas.filter((l) => {
-      const cocokKata =
-        !kata ||
-        [l.pengguna, l.objek, l.detail, l.aksi].some((v) =>
-          String(v ?? "").toLowerCase().includes(kata)
-        );
-      const cocokPengguna = pengguna === "Semua pengguna" || l.pengguna === pengguna;
-      const cocokRole = role === "Semua role" || l.role === role;
-      const cocokAksi = aksi === "Semua aksi" || l.aksi === aksi;
-      return cocokKata && cocokPengguna && cocokRole && cocokAksi;
-    });
-  }, [q, pengguna, role, aksi]);
+  const hasil = data;
 
   const totalPages = Math.max(1, Math.ceil(hasil.length / PER_HALAMAN));
   const halaman = Math.min(page, totalPages);
@@ -133,9 +159,24 @@ const LogAktivitas = () => {
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
             <h2 className="card-title">Riwayat Aktivitas</h2>
-            <p className="card-subtitle">{hasil.length} catatan ditemukan</p>
+            <p className="card-subtitle">
+              {memuat ? "Memuat catatan…" : `${hasil.length} catatan ditemukan`}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => muat()}
+            disabled={memuat}
+            className="btn-outline btn-sm"
+          >
+            <IconRefresh className="h-4 w-4" />
+            Muat ulang
+          </button>
         </div>
+
+        {error && (
+          <p className="border-b border-line px-5 py-3 text-sm text-red-700">{error}</p>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left">
@@ -149,14 +190,22 @@ const LogAktivitas = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {tampil.length === 0 && (
+              {memuat && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
+                    Memuat log aktivitas…
+                  </td>
+                </tr>
+              )}
+              {!memuat && tampil.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada aktivitas yang cocok.
                   </td>
                 </tr>
               )}
-              {tampil.map((l) => (
+              {!memuat &&
+                tampil.map((l) => (
                 <tr key={l.id} className="hover:bg-slate-50/60">
                   <td className="whitespace-nowrap px-5 py-4">
                     <p className="text-sm font-medium text-ink">{l.tanggal}</p>

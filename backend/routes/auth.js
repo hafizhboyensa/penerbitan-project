@@ -1,147 +1,504 @@
-import express from 'express';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import crypto from "node:crypto";
+import express from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import pool from "../config/db.js";
-import { protect } from '../middleware/auth.js';
+import env from "../config/env.js";
+import { protect } from "../middleware/auth.js";
+import { authLimiter, resetLimiter } from "../middleware/rateLimit.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { badRequest, conflict, forbidden } from "../utils/AppError.js";
+import { catatLog } from "../utils/audit.js";
+import { kirimEmailResetPassword } from "../utils/notifikasi.js";
+import {
+  bentukPencarianNomor,
+  normalisasiNomor,
+  teks,
+  validasiEmail,
+  validasiNomorWhatsApp,
+  wajibIsi,
+} from "../utils/validasi.js";
 
 const router = express.Router();
 
+const USER_PUBLIK = `
+  id_pengguna, nama_lengkap, email, no_kontak, role, institusi, aktif, created_at
+`;
+const USER_LOGIN = `${USER_PUBLIK}, password`;
+
 const cookieOptions = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'Strict',
-    maxAge: 30 * 24 * 60 * 100 // 30 days
-}
+  httpOnly: true,
+  secure: env.isProduction,
+  sameSite: env.isProduction ? "None" : "Lax",
+  path: "/",
+  maxAge: 30 * 24 * 60 * 60 * 1000, // 30 hari
+};
 
-const generateToken = (id_pengguna) => {
-    return jwt.sign({ id_pengguna }, process.env.JWT_SECRET, {
-        expiresIn: '30d'
+const generateToken = (id_pengguna) =>
+  jwt.sign({ id_pengguna }, env.jwtSecret, { expiresIn: "30d" });
+
+const setCookieLogin = (res, id_pengguna) => {
+  res.cookie("token", generateToken(id_pengguna), cookieOptions);
+};
+
+const serializeUser = (row) => ({
+  id_pengguna: row.id_pengguna,
+  nama_lengkap: row.nama_lengkap,
+  email: row.email,
+  no_kontak: row.no_kontak,
+  role: row.role,
+  institusi: row.institusi ?? null,
+  aktif: row.aktif !== false,
+  created_at: row.created_at,
+});
+
+const hashToken = (token) =>
+  crypto.createHash("sha256").update(String(token)).digest("hex");
+
+const maskEmail = (email = "") => {
+  const [lokal, domain] = String(email).split("@");
+  if (!domain) return email;
+  if (lokal.length <= 2) return `${lokal[0] ?? ""}***@${domain}`;
+  return `${lokal.slice(0, 2)}${"*".repeat(Math.min(lokal.length - 2, 4))}@${domain}`;
+};
+
+const logAman = (data) => {
+  catatLog(data).catch((error) => {
+    console.warn("Gagal mencatat log aktivitas:", error.message);
+  });
+};
+
+const cariPenggunaByIdentifier = async (identifier) => {
+  const kunci = teks(identifier);
+  if (!kunci) return null;
+
+  if (kunci.includes("@")) {
+    if (!validasiEmail(kunci)) return null;
+    const hasil = await pool.query(
+      `SELECT ${USER_LOGIN} FROM pengguna
+       WHERE lower(email) = lower($1::character varying)
+       LIMIT 1`,
+      [kunci]
+    );
+    return hasil.rows[0] ?? null;
+  }
+
+  const bentuk = bentukPencarianNomor(kunci);
+  if (bentuk.length === 0) return null;
+
+  const hasil = await pool.query(
+    `SELECT ${USER_LOGIN} FROM pengguna
+     WHERE regexp_replace(no_kontak, '[^0-9]', '', 'g') IN ($1::text, $2::text, $3::text)
+     LIMIT 1`,
+    bentuk
+  );
+  return hasil.rows[0] ?? null;
+};
+
+const emailTerpakai = async (email, kecualiId = null) => {
+  const hasil = await pool.query(
+    `SELECT id_pengguna FROM pengguna
+     WHERE lower(email) = lower($1::character varying)
+       AND ($2::integer IS NULL OR id_pengguna <> $2::integer)
+     LIMIT 1`,
+    [email, kecualiId]
+  );
+  return hasil.rows.length > 0;
+};
+
+const nomorTerpakai = async (nomor, kecualiId = null) => {
+  const bentuk = bentukPencarianNomor(nomor);
+  if (bentuk.length === 0) return false;
+
+  const hasil = await pool.query(
+    `SELECT id_pengguna FROM pengguna
+     WHERE regexp_replace(no_kontak, '[^0-9]', '', 'g') IN ($1::text, $2::text, $3::text)
+       AND ($4::integer IS NULL OR id_pengguna <> $4::integer)
+     LIMIT 1`,
+    [...bentuk, kecualiId]
+  );
+  return hasil.rows.length > 0;
+};
+
+const validasiKataSandi = (password) => {
+  const nilai = String(password ?? "");
+  if (nilai.length < 8) throw badRequest("Kata sandi minimal 8 karakter");
+  if (nilai.length > 72) throw badRequest("Kata sandi maksimal 72 karakter");
+  return nilai;
+};
+
+// Register ---------------------------------------------------
+router.post(
+  "/register",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    wajibIsi(req.body, ["nama_lengkap", "email", "no_kontak", "password"]);
+
+    const nama = teks(req.body.nama_lengkap);
+    const email = teks(req.body.email).toLowerCase();
+    const nomor = normalisasiNomor(req.body.no_kontak);
+    const password = validasiKataSandi(req.body.password);
+
+    if (!nama) throw badRequest("Nama lengkap wajib diisi");
+    if (nama.length > 150) throw badRequest("Nama lengkap maksimal 150 karakter");
+    if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+    if (!validasiNomorWhatsApp(nomor)) {
+      throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
+    }
+
+    if (await emailTerpakai(email)) throw conflict("Email sudah terdaftar");
+    if (await nomorTerpakai(nomor)) throw conflict("Nomor WhatsApp sudah terdaftar");
+
+    const hash = await bcrypt.hash(password, 12);
+    const hasil = await pool.query(
+      `INSERT INTO pengguna (nama_lengkap, email, no_kontak, password, role, aktif)
+       VALUES ($1::character varying, $2::character varying, $3::character varying, $4::character varying, 'penulis', true)
+       RETURNING ${USER_PUBLIK}`,
+      [nama, email, nomor, hash]
+    );
+
+    const user = serializeUser(hasil.rows[0]);
+    setCookieLogin(res, user.id_pengguna);
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Daftar Akun",
+      objek: "Akun penulis",
+      detail: "Pendaftaran akun baru",
     });
-}
 
-// Normalisasi nomor WhatsApp ke format lokal (08xxxxxxxxxx).
-const normalisasiNomor = (nomor = '') => {
-    let digit = String(nomor).replace(/\D/g, '');
+    res.status(201).json({ user });
+  })
+);
 
-    if (digit.startsWith('62')) {
-        digit = '0' + digit.slice(2);
-    } else if (digit.startsWith('8')) {
-        digit = '0' + digit;
-    }
-
-    return digit;
-};
-
-// Nomor WhatsApp Indonesia: 08, diawali 1-9, total 10-14 digit.
-const POLA_NOMOR_WA = /^08[1-9]\d{7,11}$/;
-
-const validasiNomorWhatsApp = (nomor) => POLA_NOMOR_WA.test(normalisasiNomor(nomor));
-
-// Bentuk-bentuk nomor untuk pencarian, agar data lama yang formatnya
-// berbeda (08…, 628…, 8…) tetap bisa ditemukan.
-const bentukPencarianNomor = (nomor) => {
-    const lokal = normalisasiNomor(nomor);
-    return [lokal, '62' + lokal.slice(1), lokal.slice(1)];
-};
-
-// Register
-router.post('/register', async (req, res) => {
-    const { nama_lengkap, email, no_kontak, password } = req.body;
-
-    if (!nama_lengkap || !email || !no_kontak || !password) {
-        return res.status(400).json({ message: 'Please provide all required fields' });
-    }
-
-    if (!validasiNomorWhatsApp(no_kontak)) {
-        return res.status(400).json({ message: 'Nomor WhatsApp tidak valid' });
-    }
-
-    const userExists = await pool.query('SELECT * FROM pengguna WHERE email = $1', [email]);
-
-    if (userExists.rows.length > 0) {
-        return res.status(400).json({ message: 'Email sudah terdaftar' });
-    }
-
-    // Nomor WhatsApp dipakai sebagai kredensial login, jadi harus unik.
-    const [nomorLokal, nomorInternasional, nomorTanpaNol] = bentukPencarianNomor(no_kontak);
-    const nomorExists = await pool.query(
-        "SELECT id_pengguna FROM pengguna WHERE regexp_replace(no_kontak, '[^0-9]', '', 'g') IN ($1, $2, $3)",
-        [nomorLokal, nomorInternasional, nomorTanpaNol]
-    );
-
-    if (nomorExists.rows.length > 0) {
-        return res.status(400).json({ message: 'Nomor WhatsApp sudah terdaftar' });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const newUser = await pool.query(
-        'INSERT INTO pengguna (nama_lengkap, email, no_kontak, password) VALUES ($1, $2, $3, $4) RETURNING id_pengguna, nama_lengkap, email, no_kontak, role',
-        [nama_lengkap, email, nomorLokal, hashedPassword]
-    );
-
-    const token = generateToken(newUser.rows[0].id_pengguna);
-
-    res.cookie('token', token, cookieOptions);
-
-    return res.status(201).json({ user: newUser.rows[0] });
-})
-
-// Login — menerima email atau nomor WhatsApp
-router.post('/login', async (req, res) => {
-    const { password } = req.body;
+// Login ------------------------------------------------------
+router.post(
+  "/login",
+  authLimiter,
+  asyncHandler(async (req, res) => {
     const identifier = req.body.identifier ?? req.body.email;
+    const password = String(req.body.password ?? "");
 
-    if (!identifier || !password) {
-        return res.status(400).json({ message: 'Please provide all required fields' });
+    if (!teks(identifier) || !password) {
+      throw badRequest("Email/nomor WhatsApp dan kata sandi wajib diisi");
     }
 
-    const kataKunci = String(identifier).trim();
-    let user;
+    const userData = await cariPenggunaByIdentifier(identifier);
+    if (!userData) throw badRequest("Email/nomor WhatsApp atau kata sandi salah");
 
-    if (kataKunci.includes('@')) {
-        user = await pool.query('SELECT * FROM pengguna WHERE LOWER(email) = LOWER($1)', [kataKunci]);
-    } else {
-        const [nomorLokal, nomorInternasional, nomorTanpaNol] = bentukPencarianNomor(kataKunci);
+    const cocok = await bcrypt.compare(password, userData.password);
+    if (!cocok) throw badRequest("Email/nomor WhatsApp atau kata sandi salah");
+    if (!userData.aktif) throw forbidden("Akun Anda sedang tidak aktif");
 
-        if (!nomorLokal) {
-            return res.status(400).json({ message: 'Invalid credentials' });
-        }
+    const user = serializeUser(userData);
+    setCookieLogin(res, user.id_pengguna);
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Login",
+      objek: "Akun pengguna",
+      detail: "Login berhasil",
+    });
 
-        user = await pool.query(
-            "SELECT * FROM pengguna WHERE regexp_replace(no_kontak, '[^0-9]', '', 'g') IN ($1, $2, $3)",
-            [nomorLokal, nomorInternasional, nomorTanpaNol]
-        );
+    res.json({ user });
+  })
+);
+
+// Me ---------------------------------------------------------
+router.get(
+  "/me",
+  protect,
+  asyncHandler(async (req, res) => {
+    res.json(serializeUser(req.user));
+  })
+);
+
+// Logout -----------------------------------------------------
+router.post("/logout", (req, res) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? "None" : "Lax",
+    path: "/",
+  });
+  res.json({ message: "Berhasil keluar" });
+});
+
+// Update profil ----------------------------------------------
+router.put(
+  "/profile",
+  protect,
+  asyncHandler(async (req, res) => {
+    wajibIsi(req.body, ["nama_lengkap", "email", "no_kontak"]);
+
+    const nama = teks(req.body.nama_lengkap);
+    const email = teks(req.body.email).toLowerCase();
+    const nomor = normalisasiNomor(req.body.no_kontak);
+    const institusi = teks(req.body.institusi);
+
+    if (!nama) throw badRequest("Nama lengkap wajib diisi");
+    if (nama.length > 150) throw badRequest("Nama lengkap maksimal 150 karakter");
+    if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+    if (!validasiNomorWhatsApp(nomor)) {
+      throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
+    }
+    if (institusi.length > 255) throw badRequest("Institusi maksimal 255 karakter");
+
+    if (await emailTerpakai(email, req.user.id_pengguna)) {
+      throw conflict("Email sudah dipakai akun lain");
+    }
+    if (await nomorTerpakai(nomor, req.user.id_pengguna)) {
+      throw conflict("Nomor WhatsApp sudah dipakai akun lain");
     }
 
-    if (user.rows.length === 0) {
-        return res.status(400).json({ message: 'Invalid credentials' });
+    const hasil = await pool.query(
+      `UPDATE pengguna
+       SET nama_lengkap = $1::character varying,
+           email = $2::character varying,
+           no_kontak = $3::character varying,
+           institusi = $4::character varying,
+           updated_at = now()
+       WHERE id_pengguna = $5::integer
+       RETURNING ${USER_PUBLIK}`,
+      [nama, email, nomor, institusi || null, req.user.id_pengguna]
+    );
+
+    const user = serializeUser(hasil.rows[0]);
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Ubah Profil",
+      objek: "Akun pengguna",
+      detail: "Data profil diperbarui",
+    });
+
+    res.json({ message: "Profil berhasil diperbarui", user });
+  })
+);
+
+// Ubah kata sandi --------------------------------------------
+router.put(
+  "/password",
+  protect,
+  asyncHandler(async (req, res) => {
+    const lama = String(req.body.password_lama ?? req.body.old_password ?? "");
+    const baru = validasiKataSandi(
+      req.body.password_baru ?? req.body.new_password
+    );
+
+    if (!lama) throw badRequest("Kata sandi lama wajib diisi");
+    if (lama === baru) {
+      throw badRequest("Kata sandi baru harus berbeda dari kata sandi lama");
     }
 
-    const userData = user.rows[0];
+    const hasil = await pool.query(
+      "SELECT password FROM pengguna WHERE id_pengguna = $1::integer",
+      [req.user.id_pengguna]
+    );
 
-    const isMatch = await bcrypt.compare(password, userData.password);
+    if (hasil.rows.length === 0) throw badRequest("Pengguna tidak ditemukan");
 
-    if (!isMatch) {
-        return res.status(400).json({ message: 'Invalid credentials' });
+    const cocok = await bcrypt.compare(lama, hasil.rows[0].password);
+    if (!cocok) throw badRequest("Kata sandi lama salah");
+
+    const hash = await bcrypt.hash(baru, 12);
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE pengguna
+         SET password = $1::character varying, updated_at = now()
+         WHERE id_pengguna = $2::integer`,
+        [hash, req.user.id_pengguna]
+      );
+      await client.query(
+        `UPDATE password_reset
+         SET sudah_dipakai = true
+         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
+        [req.user.id_pengguna]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
 
-    const token = generateToken(userData.id_pengguna);
+    logAman({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Ubah Kata Sandi",
+      objek: "Akun pengguna",
+      detail: "Kata sandi diperbarui",
+    });
 
-    res.cookie('token', token, cookieOptions);
+    res.json({ message: "Kata sandi berhasil diubah" });
+  })
+);
 
-    res.json({ user: { id_pengguna: userData.id_pengguna, nama_lengkap: userData.nama_lengkap, email: userData.email, no_kontak: userData.no_kontak, role: userData.role } });
-})
+// Lupa kata sandi --------------------------------------------
+router.post(
+  "/forgot-password",
+  resetLimiter,
+  asyncHandler(async (req, res) => {
+    const identifier = req.body.identifier ?? req.body.email;
+    if (!teks(identifier)) {
+      throw badRequest("Email atau nomor WhatsApp wajib diisi");
+    }
 
-// Me
-router.get('/me', protect, async (req, res) => {
-    res.json(req.user)
-})
+    const pesan =
+      "Jika akun terdaftar, tautan reset telah dikirim ke email terdaftar.";
+    const user = await cariPenggunaByIdentifier(identifier);
 
-// Logout
-router.post('/logout', (req, res) => {
-    res.cookie('token', '', { ...cookieOptions, maxAge: 1 });
-    res.json({ message: 'Logged out successfully' });
-})
+    if (!user || !user.aktif) {
+      return res.json({ message: pesan });
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashToken(token);
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE password_reset
+         SET sudah_dipakai = true
+         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
+        [user.id_pengguna]
+      );
+      await client.query(
+        `INSERT INTO password_reset (id_pengguna, token, kedaluwarsa, sudah_dipakai)
+         VALUES ($1::integer, $2::character varying, now() + interval '30 minutes', false)`,
+        [user.id_pengguna, tokenHash]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    await kirimEmailResetPassword({
+      email: user.email,
+      nama: user.nama_lengkap,
+      token,
+    }).catch((error) => {
+      console.warn("Gagal mengirim email reset:", error.message);
+    });
+
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Minta Reset Kata Sandi",
+      objek: "Akun pengguna",
+      detail: "Tautan reset dibuat",
+    });
+
+    res.json({ message: pesan });
+  })
+);
+
+// Validasi token reset ---------------------------------------
+router.get(
+  "/reset-password/:token",
+  resetLimiter,
+  asyncHandler(async (req, res) => {
+    const token = teks(req.params.token);
+    if (!token) throw badRequest("Token reset tidak ditemukan");
+
+    const hasil = await pool.query(
+      `SELECT pr.id_reset, u.email
+       FROM password_reset pr
+       JOIN pengguna u ON u.id_pengguna = pr.id_pengguna
+       WHERE pr.token = $1::character varying
+         AND pr.sudah_dipakai = false
+         AND pr.kedaluwarsa > now()
+         AND u.aktif = true
+       LIMIT 1`,
+      [hashToken(token)]
+    );
+
+    if (hasil.rows.length === 0) {
+      throw badRequest("Tautan reset tidak valid atau sudah kedaluwarsa");
+    }
+
+    res.json({
+      valid: true,
+      email: maskEmail(hasil.rows[0].email),
+    });
+  })
+);
+
+// Simpan kata sandi baru -------------------------------------
+router.post(
+  "/reset-password",
+  resetLimiter,
+  asyncHandler(async (req, res) => {
+    const token = teks(req.body.token);
+    const password = validasiKataSandi(
+      req.body.password ?? req.body.password_baru
+    );
+
+    if (!token) throw badRequest("Token reset tidak ditemukan");
+
+    const tokenHash = hashToken(token);
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+      const hasil = await client.query(
+        `SELECT pr.id_reset, pr.id_pengguna
+         FROM password_reset pr
+         JOIN pengguna u ON u.id_pengguna = pr.id_pengguna
+         WHERE pr.token = $1::character varying
+           AND pr.sudah_dipakai = false
+           AND pr.kedaluwarsa > now()
+           AND u.aktif = true
+         FOR UPDATE OF pr`,
+        [tokenHash]
+      );
+
+      if (hasil.rows.length === 0 || !hasil.rows[0].id_pengguna) {
+        throw badRequest("Tautan reset tidak valid atau sudah kedaluwarsa");
+      }
+
+      const idPengguna = hasil.rows[0].id_pengguna;
+      const hash = await bcrypt.hash(password, 12);
+
+      await client.query(
+        `UPDATE pengguna
+         SET password = $1::character varying, updated_at = now()
+         WHERE id_pengguna = $2::integer`,
+        [hash, idPengguna]
+      );
+      await client.query(
+        `UPDATE password_reset
+         SET sudah_dipakai = true
+         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
+        [idPengguna]
+      );
+      await client.query("COMMIT");
+
+      logAman({
+        id_pengguna: idPengguna,
+        aksi: "Reset Kata Sandi",
+        objek: "Akun pengguna",
+        detail: "Kata sandi direset melalui tautan email",
+      });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    res.json({
+      message: "Kata sandi berhasil diperbarui. Silakan masuk kembali.",
+    });
+  })
+);
 
 export default router;

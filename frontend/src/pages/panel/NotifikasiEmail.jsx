@@ -1,11 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
 import Badge from "../../components/ui/Badge";
 import { IconEye, IconMail, IconCheckCircle } from "../../components/icons";
-import { formatShortDate } from "../../lib/format";
-import { templateNotifikasi, variabelNotifikasi } from "./dashboardData";
+import api, { getErrorMessage } from "../../lib/api";
+import { templateKeUI } from "../../lib/admin";
+import { variabelNotifikasi } from "./dashboardData";
 
 const CONTOH = {
   "{nama_penulis}": "Dr. Rina Kartika Sari, M.Pd.",
@@ -23,47 +24,88 @@ const jenisLabel = (jenis) =>
   jenis === "email" ? "Email + notifikasi sistem" : "Hanya notifikasi sistem";
 
 const NotifikasiEmail = () => {
-  const [templates, setTemplates] = useState(templateNotifikasi);
-  const [aktifId, setAktifId] = useState(templateNotifikasi[0].id);
-  const [draft, setDraft] = useState({
-    subjek: templateNotifikasi[0].subjek,
-    isi: templateNotifikasi[0].isi,
-    jenis: templateNotifikasi[0].jenis,
-  });
+  const [templates, setTemplates] = useState([]);
+  const [aktifId, setAktifId] = useState(null);
+  const [draft, setDraft] = useState({ subjek: "", isi: "", jenis: "email" });
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
   const [pesan, setPesan] = useState("");
+  const [menyimpan, setMenyimpan] = useState(false);
   const [pratinjau, setPratinjau] = useState(false);
   const isiRef = useRef(null);
 
+  const muat = useCallback(async () => {
+    setMemuat(true);
+    setError("");
+    try {
+      const res = await api.get("/admin/template");
+      const daftar = (res.data.template ?? []).map(templateKeUI);
+      setTemplates(daftar);
+      if (daftar.length > 0) {
+        setAktifId((id) => (daftar.some((t) => t.id === id) ? id : daftar[0].id));
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat template notifikasi."));
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muat();
+  }, [muat]);
+
   const aktif = useMemo(
-    () => templates.find((t) => t.id === aktifId) ?? templates[0],
+    () => templates.find((t) => t.id === aktifId) ?? templates[0] ?? null,
     [templates, aktifId]
   );
 
-  const kotor =
-    draft.subjek !== aktif.subjek ||
-    draft.isi !== aktif.isi ||
-    draft.jenis !== aktif.jenis;
+  useEffect(() => {
+    if (!aktif) return;
+    setDraft({ subjek: aktif.subjek, isi: aktif.isi, jenis: aktif.jenis });
+  }, [aktif]);
+
+  const kotor = Boolean(
+    aktif &&
+      (draft.subjek !== aktif.subjek ||
+        draft.isi !== aktif.isi ||
+        draft.jenis !== aktif.jenis)
+  );
 
   const pilih = (t) => {
     setAktifId(t.id);
     setDraft({ subjek: t.subjek, isi: t.isi, jenis: t.jenis });
     setPesan("");
+    setError("");
   };
 
   const batal = () => {
+    if (!aktif) return;
     setDraft({ subjek: aktif.subjek, isi: aktif.isi, jenis: aktif.jenis });
     setPesan("");
   };
 
-  const simpan = () => {
-    setTemplates((prev) =>
-      prev.map((t) =>
-        t.id === aktif.id
-          ? { ...t, ...draft, diperbarui: formatShortDate(new Date()) }
-          : t
-      )
-    );
-    setPesan(`Template “${aktif.nama}” disimpan (sesi ini).`);
+  const simpan = async () => {
+    if (!aktif || menyimpan) return;
+
+    if (!draft.subjek.trim()) return setError("Subjek template wajib diisi.");
+    if (!draft.isi.trim()) return setError("Isi template wajib diisi.");
+
+    setMenyimpan(true);
+    setError("");
+    try {
+      await api.patch(`/admin/template/${aktif.id}`, {
+        subjek: draft.subjek.trim(),
+        isi: draft.isi,
+        jenis: draft.jenis,
+      });
+      setPesan(`Template “${aktif.nama}” berhasil disimpan.`);
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal menyimpan template."));
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   const sisipkan = (variabel) => {
@@ -92,11 +134,26 @@ const NotifikasiEmail = () => {
         </div>
       )}
 
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {!memuat && templates.length === 0 && (
+        <div className="rounded-xl border border-line bg-white px-5 py-10 text-center text-sm text-muted-light">
+          Belum ada template notifikasi pada sistem.
+        </div>
+      )}
+
+      {aktif && (
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
         <Card className="self-start">
           <div className="border-b border-line px-5 py-4">
             <h2 className="card-title">Daftar Template</h2>
-            <p className="card-subtitle">{templates.length} template aktif</p>
+            <p className="card-subtitle">
+              {memuat ? "Memuat template…" : `${templates.length} template aktif`}
+            </p>
           </div>
 
           <ul className="divide-y divide-line">
@@ -228,14 +285,20 @@ const NotifikasiEmail = () => {
                 <IconEye className="h-4 w-4" />
                 Pratinjau
               </button>
-              <button type="button" onClick={simpan} className="btn-primary">
+              <button
+                type="button"
+                onClick={simpan}
+                disabled={menyimpan || !kotor}
+                className="btn-primary"
+              >
                 <IconCheckCircle className="h-4 w-4" />
-                Simpan
+                {menyimpan ? "Menyimpan…" : "Simpan"}
               </button>
             </div>
           </div>
         </Card>
       </div>
+      )}
 
       <Modal
         open={pratinjau}

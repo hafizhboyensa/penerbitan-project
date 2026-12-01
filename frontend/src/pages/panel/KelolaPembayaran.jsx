@@ -1,19 +1,32 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
 import Pagination from "../../components/ui/Pagination";
 import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
 import { IconCheckCircle, IconEye, IconFile, IconSearch, IconX } from "../../components/icons";
-import { pembayaran as dataAwal } from "./dashboardData";
+import api, { getErrorMessage } from "../../lib/api";
+import { pembayaranKeUI } from "../../lib/admin";
 
 const PER_HALAMAN = 8;
-const FILTER = ["Semua", "Menunggu Konfirmasi", "Terkonfirmasi", "Ditolak"];
-
-const rupiah = (angka) => `Rp ${Number(angka || 0).toLocaleString("id-ID")}`;
+const FILTER = ["Semua", "Menunggu", "Terkonfirmasi", "Ditolak"];
+const PARAM_FILTER = {
+  Semua: "semua",
+  Menunggu: "menunggu",
+  Terkonfirmasi: "terkonfirmasi",
+  Ditolak: "ditolak",
+};
 
 const KelolaPembayaran = () => {
-  const [data, setData] = useState(dataAwal);
+  const [data, setData] = useState([]);
+  const [jumlahData, setJumlahData] = useState({
+    semua: 0,
+    menunggu: 0,
+    terkonfirmasi: 0,
+    ditolak: 0,
+  });
+  const [memuat, setMemuat] = useState(true);
+  const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("Semua");
   const [page, setPage] = useState(1);
@@ -22,18 +35,41 @@ const KelolaPembayaran = () => {
   const [detail, setDetail] = useState(null);
   const [tolakMode, setTolakMode] = useState(false);
   const [alasan, setAlasan] = useState("");
+  const [memproses, setMemproses] = useState(false);
+
+  const muat = useCallback(async () => {
+    setMemuat(true);
+    setError("");
+    try {
+      const res = await api.get("/admin/pembayaran");
+      setData((res.data.pembayaran ?? []).map(pembayaranKeUI));
+      setJumlahData(
+        res.data.jumlah ?? { semua: 0, menunggu: 0, terkonfirmasi: 0, ditolak: 0 }
+      );
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal memuat data pembayaran."));
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muat();
+  }, [muat]);
 
   useEffect(() => {
     setPage(1);
   }, [q, filter]);
 
-  const jumlah = useMemo(() => {
-    const hasil = { Semua: data.length };
-    FILTER.slice(1).forEach((status) => {
-      hasil[status] = data.filter((p) => p.status === status).length;
-    });
-    return hasil;
-  }, [data]);
+  const jumlah = useMemo(
+    () => ({
+      Semua: jumlahData.semua ?? 0,
+      Menunggu: jumlahData.menunggu ?? 0,
+      Terkonfirmasi: jumlahData.terkonfirmasi ?? 0,
+      Ditolak: jumlahData.ditolak ?? 0,
+    }),
+    [jumlahData]
+  );
 
   const hasil = useMemo(() => {
     const kata = q.trim().toLowerCase();
@@ -43,7 +79,9 @@ const KelolaPembayaran = () => {
         [p.kode, p.judul, p.penulis].some((v) =>
           String(v ?? "").toLowerCase().includes(kata)
         );
-      const cocokStatus = filter === "Semua" || p.status === filter;
+      const cocokStatus =
+        filter === "Semua" ||
+        p.statusMentah === PARAM_FILTER[filter];
       return cocokKata && cocokStatus;
     });
   }, [data, q, filter]);
@@ -58,30 +96,47 @@ const KelolaPembayaran = () => {
     setTolakMode(modeTolak);
     setAlasan("");
     setPesan("");
+    setError("");
   };
 
-  const ubahStatus = (kode, status, catatan = "") => {
-    setData((prev) =>
-      prev.map((p) =>
-        p.kode === kode
-          ? { ...p, status, ...(catatan ? { alasan: catatan } : {}) }
-          : p
-      )
-    );
-    setPesan(
-      status === "Terkonfirmasi"
-        ? `Pembayaran ${kode} berhasil dikonfirmasi (sesi ini).`
-        : `Pembayaran ${kode} ditolak (sesi ini).`
-    );
-    setDetail(null);
-    setTolakMode(false);
-    setAlasan("");
+  const konfirmasi = async (item) => {
+    if (memproses) return;
+    setMemproses(true);
+    setError("");
+    try {
+      await api.patch(`/admin/pembayaran/${item.idPembayaran}/konfirmasi`, {});
+      setPesan(`Pembayaran ${item.kode} berhasil dikonfirmasi.`);
+      setDetail(null);
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengonfirmasi pembayaran."));
+    } finally {
+      setMemproses(false);
+    }
   };
 
-  const kirimPenolakan = () => {
-    if (!alasan.trim()) return;
-    ubahStatus(detail.kode, "Ditolak", alasan.trim());
+  const kirimPenolakan = async () => {
+    if (!alasan.trim() || memproses) return;
+
+    setMemproses(true);
+    setError("");
+    try {
+      await api.patch(`/admin/pembayaran/${detail.idPembayaran}/tolak`, {
+        catatan: alasan.trim(),
+      });
+      setPesan(`Pembayaran ${detail.kode} ditolak.`);
+      setDetail(null);
+      setTolakMode(false);
+      setAlasan("");
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal menolak pembayaran."));
+    } finally {
+      setMemproses(false);
+    }
   };
+
+  const menunggu = (item) => item.statusMentah === "menunggu";
 
   return (
     <div className="space-y-6">
@@ -93,6 +148,12 @@ const KelolaPembayaran = () => {
       {pesan && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {pesan}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
       )}
 
@@ -125,7 +186,7 @@ const KelolaPembayaran = () => {
                     : "border-line bg-white text-muted hover:border-slate-300 hover:text-navy-700"
                 }`}
               >
-                {status === "Semua" ? "Semua" : status}
+                {status}
                 <span
                   className={`rounded-full px-1.5 text-xs font-semibold ${
                     aktif ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
@@ -153,83 +214,92 @@ const KelolaPembayaran = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {tampil.length === 0 && (
+              {memuat && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
+                    Memuat data pembayaran…
+                  </td>
+                </tr>
+              )}
+              {!memuat && tampil.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada pembayaran yang cocok.
                   </td>
                 </tr>
               )}
-              {tampil.map((p) => (
-                <tr key={p.kode} className="hover:bg-slate-50/60">
-                  <td className="px-5 py-4">
-                    <p className="font-mono text-xs text-muted-light">{p.kode}</p>
-                    <p className="mt-0.5 max-w-[280px] text-sm font-semibold leading-5 text-ink">
-                      {p.judul}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-light">{p.penulis}</p>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <PaketBadge paket={p.paket} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-ink">
-                    {rupiah(p.jumlah)}
-                  </td>
-                  <td className="px-5 py-4">
-                    <button
-                      type="button"
-                      onClick={() => bukaDetail(p)}
-                      className="flex items-center gap-2 rounded-lg border border-line bg-slate-50 px-2.5 py-2 text-left transition-colors hover:border-slate-300 hover:bg-white"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-navy-600 shadow-sm">
-                        <IconFile className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-xs font-semibold text-ink">
-                          {p.bank}
-                        </span>
-                        <span className="block truncate text-[11px] text-muted-light">
-                          {p.waktu}
-                        </span>
-                      </span>
-                    </button>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4 text-right">
-                    {p.status === "Menunggu Konfirmasi" ? (
-                      <div className="flex justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => bukaDetail(p, true)}
-                          className="btn-ghost btn-sm text-red-600"
-                        >
-                          <IconX className="h-4 w-4" />
-                          Tolak
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => ubahStatus(p.kode, "Terkonfirmasi")}
-                          className="btn-primary btn-sm"
-                        >
-                          <IconCheckCircle className="h-4 w-4" />
-                          Verifikasi
-                        </button>
-                      </div>
-                    ) : (
+              {!memuat &&
+                tampil.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-4">
+                      <p className="font-mono text-xs text-muted-light">{p.kode}</p>
+                      <p className="mt-0.5 max-w-[280px] text-sm font-semibold leading-5 text-ink">
+                        {p.judul}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-light">{p.penulis}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <PaketBadge paket={p.paket} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-ink">
+                      {p.jumlahTeks}
+                    </td>
+                    <td className="px-5 py-4">
                       <button
                         type="button"
                         onClick={() => bukaDetail(p)}
-                        className="btn-outline btn-sm"
+                        className="flex items-center gap-2 rounded-lg border border-line bg-slate-50 px-2.5 py-2 text-left transition-colors hover:border-slate-300 hover:bg-white"
                       >
-                        <IconEye className="h-4 w-4" />
-                        Lihat
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-navy-600 shadow-sm">
+                          <IconFile className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-semibold text-ink">
+                            {p.bank}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-light">
+                            {p.waktu}
+                          </span>
+                        </span>
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <StatusBadge status={p.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      {menunggu(p) ? (
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => bukaDetail(p, true)}
+                            className="btn-ghost btn-sm text-red-600"
+                          >
+                            <IconX className="h-4 w-4" />
+                            Tolak
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => konfirmasi(p)}
+                            disabled={memproses}
+                            className="btn-primary btn-sm"
+                          >
+                            <IconCheckCircle className="h-4 w-4" />
+                            Verifikasi
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => bukaDetail(p)}
+                          className="btn-outline btn-sm"
+                        >
+                          <IconEye className="h-4 w-4" />
+                          Lihat
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -253,7 +323,7 @@ const KelolaPembayaran = () => {
           detail && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                {detail.status === "Menunggu Konfirmasi" && !tolakMode && (
+                {menunggu(detail) && !tolakMode && (
                   <button
                     type="button"
                     onClick={() => setTolakMode(true)}
@@ -268,24 +338,25 @@ const KelolaPembayaran = () => {
                 <button type="button" onClick={() => setDetail(null)} className="btn-ghost">
                   Tutup
                 </button>
-                {detail.status === "Menunggu Konfirmasi" && !tolakMode && (
+                {menunggu(detail) && !tolakMode && (
                   <button
                     type="button"
-                    onClick={() => ubahStatus(detail.kode, "Terkonfirmasi")}
+                    onClick={() => konfirmasi(detail)}
+                    disabled={memproses}
                     className="btn-primary"
                   >
                     <IconCheckCircle className="h-4 w-4" />
-                    Verifikasi
+                    {memproses ? "Memproses…" : "Verifikasi"}
                   </button>
                 )}
                 {tolakMode && (
                   <button
                     type="button"
                     onClick={kirimPenolakan}
-                    disabled={!alasan.trim()}
+                    disabled={!alasan.trim() || memproses}
                     className="btn-danger"
                   >
-                    Kirim Penolakan
+                    {memproses ? "Mengirim…" : "Kirim Penolakan"}
                   </button>
                 )}
               </div>
@@ -303,7 +374,7 @@ const KelolaPembayaran = () => {
             <dl className="space-y-2 rounded-lg border border-line bg-slate-50/60 px-4 py-3 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-light">Jumlah</dt>
-                <dd className="font-semibold text-ink">{rupiah(detail.jumlah)}</dd>
+                <dd className="font-semibold text-ink">{detail.jumlahTeks}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-light">Waktu transfer</dt>
@@ -314,25 +385,35 @@ const KelolaPembayaran = () => {
                 <dd className="font-medium text-ink">{detail.bank}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-muted-light">Rekening tujuan</dt>
-                <dd className="font-mono text-xs text-ink">{detail.tujuan}</dd>
+                <dt className="text-muted-light">Nama pengirim</dt>
+                <dd className="text-right font-medium text-ink">{detail.pengirim}</dd>
               </div>
             </dl>
 
             <div>
               <p className="mb-2 text-sm font-semibold text-ink">Bukti Transfer</p>
-              <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-slate-50 px-6 py-8 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-600 shadow-sm">
-                  <IconFile className="h-6 w-6" />
-                </span>
-                <p className="mt-3 text-sm font-bold uppercase tracking-wide text-emerald-600">
-                  Transfer Berhasil
+              {detail.buktiUrl ? (
+                <a
+                  href={detail.buktiUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-slate-50 px-6 py-8 text-center transition-colors hover:border-amber-300 hover:bg-amber-50/40"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-600 shadow-sm">
+                    <IconFile className="h-6 w-6" />
+                  </span>
+                  <p className="mt-3 text-sm font-bold uppercase tracking-wide text-emerald-600">
+                    Lihat Bukti Transfer
+                  </p>
+                  <p className="mt-1 text-sm text-ink">{detail.bank}</p>
+                  <p className="text-xs text-muted-light">{detail.waktu}</p>
+                  <p className="mt-3 text-lg font-bold text-navy-700">{detail.jumlahTeks}</p>
+                </a>
+              ) : (
+                <p className="rounded-lg border border-line bg-slate-50 px-4 py-3 text-sm text-muted">
+                  Bukti transfer tidak tersedia.
                 </p>
-                <p className="mt-1 text-sm text-ink">{detail.bank}</p>
-                <p className="text-xs text-muted-light">{detail.waktu}</p>
-                <p className="mt-2 font-mono text-xs text-muted">Ke: {detail.tujuan}</p>
-                <p className="mt-3 text-lg font-bold text-navy-700">{rupiah(detail.jumlah)}</p>
-              </div>
+              )}
             </div>
 
             {detail.alasan && (

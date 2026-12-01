@@ -49,6 +49,32 @@ export const formatShortDate = (date = new Date()) => {
   return `${d.getDate()} ${BULAN_SINGKAT[d.getMonth()]} ${d.getFullYear()}`;
 };
 
+/** "27 Nov 2026, 14.05" */
+export const formatDateTime = (date) => {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "—";
+  const jam = String(d.getHours()).padStart(2, "0");
+  const menit = String(d.getMinutes()).padStart(2, "0");
+  return `${formatShortDate(d)}, ${jam}.${menit}`;
+};
+
+/** "9 jam lalu", lalu jatuh ke tanggal singkat setelah 7 hari. */
+export const formatRelativeTime = (date) => {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "—";
+
+  const detik = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (detik < 60) return "Baru saja";
+  if (detik < 3600) return `${Math.floor(detik / 60)} menit lalu`;
+  if (detik < 86400) return `${Math.floor(detik / 3600)} jam lalu`;
+  if (detik < 7 * 86400) return `${Math.floor(detik / 86400)} hari lalu`;
+  return formatShortDate(d);
+};
+
+/** "Rp 500.000" */
+export const formatRupiah = (angka) =>
+  `Rp ${Number(angka || 0).toLocaleString("id-ID")}`;
+
 /** Ambil inisial maksimal 2 huruf dari nama, mengabaikan gelar. */
 export const initials = (nama = "") => {
   const bersih = String(nama)

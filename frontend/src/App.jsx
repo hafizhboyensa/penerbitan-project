@@ -12,7 +12,6 @@ import {
   IconDashboard,
   IconFileText,
   IconHistory,
-  IconInbox,
   IconBell,
   IconShield,
   IconShop,
@@ -30,6 +29,8 @@ import DashboardAdmin from "./pages/panel/DashboardAdmin";
 import DashboardSuperAdmin from "./pages/panel/DashboardSuperAdmin";
 import KelolaPengguna from "./pages/panel/KelolaPengguna";
 import KelolaNaskah from "./pages/panel/KelolaNaskah";
+import DetailNaskah from "./pages/panel/DetailNaskah";
+import EditNaskah from "./pages/panel/EditNaskah";
 import KelolaPembayaran from "./pages/panel/KelolaPembayaran";
 import LayananPenerbitan from "./pages/panel/LayananPenerbitan";
 import StatusNaskahPanel from "./pages/panel/StatusNaskah";
@@ -41,7 +42,8 @@ import PesanNaskah from "./pages/penulis/PesanNaskah";
 import StatusNaskah from "./pages/penulis/StatusNaskah";
 import Notifikasi from "./pages/penulis/Notifikasi";
 import Profil from "./pages/penulis/Profil";
-import PlaceholderPage from "./pages/shared/PlaceholderPage";
+import UbahProfil from "./pages/penulis/UbahProfil";
+import UbahKataSandi from "./pages/penulis/UbahKataSandi";
 
 /* ------------------------------------------------------------------ */
 /* Menu panel: satu definisi, disaring sesuai role pengguna            */
@@ -61,28 +63,22 @@ const panelMenu = [
     ],
   },
   {
-    label: "Kelola",
+    label: "Operasional",
     items: [
-      {
-        to: "/panel/pengguna",
-        label: "Kelola Pengguna",
-        icon: IconUsers,
-        roles: ["admin", "super_admin"],
-      },
-      { to: "/panel/naskah", label: "Kelola Naskah", icon: IconFileText, roles: ["super_admin"] },
+      { to: "/panel/naskah", label: "Kelola Naskah", icon: IconFileText, roles: ["admin", "super_admin"] },
       {
         to: "/panel/pembayaran",
         label: "Kelola Pembayaran",
         icon: IconWallet,
         badge: 2,
-        roles: ["super_admin"],
+        roles: ["admin", "super_admin"],
       },
     ],
   },
   {
     label: "Master Data",
     items: [
-      { to: "/panel/layanan", label: "Layanan Penerbitan", icon: IconShop, roles: ["super_admin"] },
+      { to: "/panel/layanan", label: "Layanan Penerbitan", icon: IconShop, roles: ["admin", "super_admin"] },
       {
         to: "/panel/status-naskah",
         label: "Status Naskah",
@@ -103,26 +99,14 @@ const panelMenu = [
     ],
   },
   {
-    label: "Fungsi Admin",
-    items: [
-      {
-        to: "/panel/naskah-masuk",
-        label: "Naskah Masuk",
-        icon: IconInbox,
-        badge: 4,
-        roles: ["admin", "super_admin"],
-      },
-      {
-        to: "/panel/riwayat",
-        label: "Riwayat Naskah",
-        icon: IconHistory,
-        roles: ["admin", "super_admin"],
-      },
-    ],
-  },
-  {
     label: "Sistem",
     items: [
+      {
+        to: "/panel/pengguna",
+        label: "Kelola Pengguna",
+        icon: IconUsers,
+        roles: ["super_admin"],
+      },
       {
         to: "/panel/notifikasi",
         label: "Notifikasi & Email",
@@ -152,20 +136,6 @@ const buildPanelConfig = (role) => ({
     .filter((grup) => grup.items.length > 0),
   topbarLeft: <SearchBox />,
 });
-
-/** Halaman panel yang belum punya implementasi nyata. */
-const panelPlaceholders = [
-  {
-    path: "naskah-masuk",
-    title: "Naskah Masuk",
-    description: "Daftar naskah yang baru masuk dan perlu diverifikasi akan tampil di sini.",
-  },
-  {
-    path: "riwayat",
-    title: "Riwayat Naskah",
-    description: "Arsip seluruh naskah beserta riwayat statusnya akan tampil di sini.",
-  },
-];
 
 /* ------------------------------------------------------------------ */
 
@@ -220,33 +190,17 @@ const App = () => {
             element={user?.role === "super_admin" ? <DashboardSuperAdmin /> : <DashboardAdmin />}
           />
 
-          <Route path="pengguna" element={<KelolaPengguna />} />
-          <Route path="naskah" element={hanyaSuperAdmin(<KelolaNaskah />)} />
-          <Route path="pembayaran" element={hanyaSuperAdmin(<KelolaPembayaran />)} />
-          <Route path="layanan" element={hanyaSuperAdmin(<LayananPenerbitan />)} />
+          <Route path="naskah" element={<KelolaNaskah />} />
+          <Route path="naskah/:id" element={<DetailNaskah />} />
+          <Route path="naskah/:id/edit" element={<EditNaskah />} />
+          <Route path="pembayaran" element={<KelolaPembayaran />} />
+          <Route path="layanan" element={<LayananPenerbitan />} />
           <Route path="status-naskah" element={hanyaSuperAdmin(<StatusNaskahPanel />)} />
           <Route path="laporan" element={<RekapLaporan />} />
+          <Route path="pengguna" element={hanyaSuperAdmin(<KelolaPengguna />)} />
           <Route path="notifikasi" element={hanyaSuperAdmin(<NotifikasiEmail />)} />
           <Route path="log" element={hanyaSuperAdmin(<LogAktivitas />)} />
           <Route path="pengaturan" element={hanyaSuperAdmin(<PengaturanSistem />)} />
-
-          {panelPlaceholders.map((menu) => {
-            const halaman = (
-              <PlaceholderPage
-                title={menu.title}
-                description={menu.description}
-                backTo="/panel"
-              />
-            );
-
-            return (
-              <Route
-                key={menu.path}
-                path={menu.path}
-                element={menu.superOnly ? hanyaSuperAdmin(halaman) : halaman}
-              />
-            );
-          })}
         </Route>
 
         {/* URL lama tetap diarahkan ke panel */}
@@ -266,7 +220,11 @@ const App = () => {
           <Route path="pesan" element={<PesanNaskah />} />
           <Route path="status" element={<StatusNaskah />} />
           <Route path="notifikasi" element={<Notifikasi />} />
-          <Route path="profil" element={<Profil />} />
+          <Route path="profil">
+            <Route index element={<Profil />} />
+            <Route path="ubah" element={<UbahProfil />} />
+            <Route path="sandi" element={<UbahKataSandi />} />
+          </Route>
         </Route>
 
         <Route path="*" element={<NotFound />} />
