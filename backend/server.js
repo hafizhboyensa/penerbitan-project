@@ -16,7 +16,10 @@ pastikanFolderUpload();
 const app = express();
 
 app.disable("x-powered-by");
-if (env.isProduction) app.set("trust proxy", 1);
+// Selalu percayai satu hop proxy: react-scripts dev server (port 3000) dan
+// reverse proxy production menambahkan header X-Forwarded-For. Tanpa ini,
+// express-rate-limit melempar ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+app.set("trust proxy", 1);
 
 app.use(
   helmet({

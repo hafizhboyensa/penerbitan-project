@@ -194,9 +194,10 @@ router.get(
          COUNT(*)::int AS total,
          COUNT(*) FILTER (WHERE lower(s.nama_status) = 'terbit')::int AS terbit,
          COUNT(*) FILTER (WHERE lower(s.nama_status) = 'perlu revisi')::int AS revisi,
+         COUNT(*) FILTER (WHERE lower(s.nama_status) = 'ditolak')::int AS ditolak,
          COUNT(*) FILTER (
            WHERE s.nama_status IS NOT NULL
-             AND lower(s.nama_status) NOT IN ('terbit', 'perlu revisi')
+             AND lower(s.nama_status) NOT IN ('terbit', 'perlu revisi', 'ditolak')
          )::int AS proses
        FROM naskah n
        LEFT JOIN status_naskah s ON s.id_status = n.id_status
@@ -206,7 +207,7 @@ router.get(
 
     res.json({
       user: req.user,
-      statistik: hasil.rows[0] ?? { total: 0, terbit: 0, revisi: 0, proses: 0 },
+      statistik: hasil.rows[0] ?? { total: 0, terbit: 0, revisi: 0, ditolak: 0, proses: 0 },
     });
   })
 );
@@ -500,6 +501,30 @@ router.get(
   })
 );
 
+// Pratinjau berkas naskah (inline view)
+router.get(
+  "/naskah/:id/berkas/view",
+  asyncHandler(async (req, res) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+    const hasil = await pool.query(
+      `SELECT file FROM naskah
+       WHERE id_naskah = $1::integer
+         AND id_penulis = $2::integer
+         AND dihapus_pada IS NULL
+       LIMIT 1`,
+      [idNaskah, req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw notFound("Naskah tidak ditemukan");
+    if (!hasil.rows[0].file) throw notFound("Berkas naskah tidak tersedia");
+
+    const absolut = pathAbsolutUpload(hasil.rows[0].file);
+    if (!fs.existsSync(absolut)) throw notFound("Berkas naskah tidak ditemukan");
+
+    res.sendFile(absolut);
+  })
+);
+
 // Unduh bukti pembayaran (hanya pemilik) ---------------------
 router.get(
   "/naskah/:id/bukti",
@@ -530,6 +555,33 @@ router.get(
     res.download(absolut, path.basename(absolut), (error) => {
       if (error && !res.headersSent) next(error);
     });
+  })
+);
+
+// Pratinjau bukti pembayaran (inline view)
+router.get(
+  "/naskah/:id/bukti/view",
+  asyncHandler(async (req, res) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+    const hasil = await pool.query(
+      `SELECT p.bukti_transfer
+       FROM pembayaran p
+       JOIN naskah n ON n.id_naskah = p.id_naskah
+       WHERE p.id_naskah = $1::integer
+         AND n.id_penulis = $2::integer
+         AND n.dihapus_pada IS NULL
+         AND p.bukti_transfer IS NOT NULL
+       ORDER BY p.id_pembayaran DESC
+       LIMIT 1`,
+      [idNaskah, req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw notFound("Bukti pembayaran tidak ditemukan");
+
+    const absolut = pathAbsolutUpload(hasil.rows[0].bukti_transfer);
+    if (!fs.existsSync(absolut)) throw notFound("Bukti pembayaran tidak ditemukan");
+
+    res.sendFile(absolut);
   })
 );
 

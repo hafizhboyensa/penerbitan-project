@@ -27,6 +27,7 @@ export const naskahKeUI = (item) => ({
   tanggalMentah: item.tanggal_pesan ?? null,
   status: item.status?.nama ?? "—",
   idStatus: item.status?.id_status ?? null,
+  admin: item.admin ?? null,
   pembayaran: labelPembayaran(item.pembayaran?.status),
   statusPembayaran: item.pembayaran?.status ?? null,
   jumlahBayar: item.pembayaran?.jumlah ?? 0,

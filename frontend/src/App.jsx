@@ -44,6 +44,7 @@ import Notifikasi from "./pages/penulis/Notifikasi";
 import Profil from "./pages/penulis/Profil";
 import UbahProfil from "./pages/penulis/UbahProfil";
 import UbahKataSandi from "./pages/penulis/UbahKataSandi";
+import DetailNaskahPenulis from "./pages/penulis/DetailNaskah";
 
 /* ------------------------------------------------------------------ */
 /* Menu panel: satu definisi, disaring sesuai role pengguna            */
@@ -219,6 +220,7 @@ const App = () => {
           <Route index element={<Navigate to="/penulis/status" replace />} />
           <Route path="pesan" element={<PesanNaskah />} />
           <Route path="status" element={<StatusNaskah />} />
+          <Route path="status/:id" element={<DetailNaskahPenulis />} />
           <Route path="notifikasi" element={<Notifikasi />} />
           <Route path="profil">
             <Route index element={<Profil />} />

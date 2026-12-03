@@ -89,6 +89,13 @@ const serializeNaskahAdmin = (row) => ({
         terhubung: row.status_terhubung,
       }
     : null,
+  admin: row.admin_id
+    ? {
+        id_pengguna: row.admin_id,
+        nama: row.admin_nama,
+        diklaim_pada: row.diklaim_pada,
+      }
+    : null,
   pembayaran: row.id_pembayaran
     ? {
         id_pembayaran: row.id_pembayaran,
@@ -116,6 +123,7 @@ const SELECT_NASKAH_ADMIN = `
          l.satuan AS layanan_satuan, l.biaya_pertama AS layanan_biaya_pertama,
          n.id_status, s.nama_status AS status_nama, s.urutan AS status_urutan,
          s.terhubung AS status_terhubung,
+         n.admin_id, n.diklaim_pada, a.nama_lengkap AS admin_nama,
          p.id_pembayaran, p.status_pembayaran AS pembayaran_status,
          p.jumlah AS pembayaran_jumlah, p.bukti_transfer AS pembayaran_bukti,
          p.bank_asal AS pembayaran_bank, p.nama_pengirim AS pembayaran_pengirim,
@@ -124,6 +132,7 @@ const SELECT_NASKAH_ADMIN = `
          p.catatan_admin AS pembayaran_catatan
   FROM naskah n
   LEFT JOIN pengguna u ON u.id_pengguna = n.id_penulis
+  LEFT JOIN pengguna a ON a.id_pengguna = n.admin_id
   LEFT JOIN layanan_penerbitan l ON l.id_layanan = n.id_layanan
   LEFT JOIN status_naskah s ON s.id_status = n.id_status
   LEFT JOIN LATERAL (
@@ -138,7 +147,7 @@ const SELECT_NASKAH_ADMIN = `
 
 const ambilNaskahAktif = async (idNaskah, client = pool) => {
   const hasil = await client.query(
-    `SELECT id_naskah, kode_pesanan, judul, id_penulis, id_status
+    `SELECT id_naskah, kode_pesanan, judul, id_penulis, id_status, admin_id
      FROM naskah
      WHERE id_naskah = $1::integer AND dihapus_pada IS NULL
      LIMIT 1`,
@@ -147,6 +156,20 @@ const ambilNaskahAktif = async (idNaskah, client = pool) => {
 
   if (hasil.rows.length === 0) throw notFound("Naskah tidak ditemukan");
   return hasil.rows[0];
+};
+
+/**
+ * Batasi aksi tulis hanya untuk pemilik klaim atau super admin.
+ * Naskah tanpa penanggung jawab tetap dapat diproses siapa pun.
+ */
+const pastikanBolehProses = (naskah, req) => {
+  if (!naskah.admin_id) return;
+  if (req.user.role === "super_admin") return;
+  if (Number(naskah.admin_id) === Number(req.user.id_pengguna)) return;
+
+  throw conflict(
+    `Naskah sedang ditangani oleh admin lain. Ambil alih melalui menu klaim sebelum melanjutkan.`
+  );
 };
 
 // ============================================================
@@ -349,6 +372,7 @@ router.patch(
     const catatan = teks(req.body.catatan).slice(0, 2000) || null;
 
     const naskah = await ambilNaskahAktif(idNaskah);
+    pastikanBolehProses(naskah, req);
 
     const statusBaru = await pool.query(
       `SELECT id_status, nama_status, terhubung
@@ -434,6 +458,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const idNaskah = keInteger(req.params.id, "ID naskah");
     const naskah = await ambilNaskahAktif(idNaskah);
+    pastikanBolehProses(naskah, req);
 
     const judul = teks(req.body.judul);
     const institusiAsal = teks(req.body.institusi_asal);
@@ -472,6 +497,132 @@ router.patch(
     });
 
     res.json({ message: "Data naskah berhasil diperbarui" });
+  })
+);
+
+// Klaim naskah (ambil tugas) ---------------------------------
+// Atomic: UPDATE ... WHERE admin_id IS NULL. Jika rowCount = 0
+// berarti naskah sudah diclaim admin lain lebih dulu.
+router.patch(
+  "/naskah/:id/klaim",
+  asyncHandler(async (req, res) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+
+    // Cek status pembayaran terlebih dahulu: tidak boleh klaim jika masih menunggu pembayaran
+    const cekBayar = await pool.query(
+      `SELECT p.status_pembayaran
+       FROM naskah n
+       LEFT JOIN pembayaran p ON p.id_naskah = n.id_naskah
+       WHERE n.id_naskah = $1::integer AND n.dihapus_pada IS NULL
+       ORDER BY p.id_pembayaran DESC
+       LIMIT 1`,
+      [idNaskah]
+    );
+
+    const statusBayar = cekBayar.rows[0]?.status_pembayaran;
+    if (statusBayar === "menunggu") {
+      throw conflict("Naskah belum dapat diklaim karena pembayaran masih menunggu verifikasi.");
+    }
+
+    const hasil = await pool.query(
+      `UPDATE naskah
+       SET admin_id = $1::integer,
+           diklaim_pada = now(),
+           updated_at = now()
+       WHERE id_naskah = $2::integer
+         AND dihapus_pada IS NULL
+         AND (admin_id IS NULL OR admin_id = $1::integer)
+       RETURNING id_naskah, kode_pesanan, judul`,
+      [req.user.id_pengguna, idNaskah]
+    );
+
+    if (hasil.rows.length === 0) {
+      const pemegang = await pool.query(
+        `SELECT a.nama_lengkap
+         FROM naskah n
+         LEFT JOIN pengguna a ON a.id_pengguna = n.admin_id
+         WHERE n.id_naskah = $1::integer AND n.dihapus_pada IS NULL
+         LIMIT 1`,
+        [idNaskah]
+      );
+
+      if (pemegang.rows.length === 0) throw notFound("Naskah tidak ditemukan");
+
+      const nama = pemegang.rows[0].nama_lengkap;
+      throw conflict(
+        nama
+          ? `Naskah sudah ditangani oleh ${nama}`
+          : "Naskah tidak dapat diklaim saat ini"
+      );
+    }
+
+    const naskah = hasil.rows[0];
+
+    await catatLog({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Klaim Naskah",
+      objek: "Naskah",
+      detail: `${naskah.kode_pesanan} - ${naskah.judul}`,
+    });
+
+    res.json({
+      message: `Naskah ${naskah.kode_pesanan} berhasil Anda klaim`,
+      admin: { id_pengguna: req.user.id_pengguna, diklaim_pada: new Date().toISOString() },
+    });
+  })
+);
+
+// Lepas klaim naskah ------------------------------------------
+// Pemilik klaim boleh melepas sendiri. Super admin boleh melepas
+// klaim milik siapa pun (ambil alih / realokasi tugas).
+router.patch(
+  "/naskah/:id/lepas",
+  asyncHandler(async (req, res) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+    const naskah = await ambilNaskahAktif(idNaskah);
+
+    const pemegang = await pool.query(
+      `SELECT n.admin_id, a.nama_lengkap
+       FROM naskah n
+       LEFT JOIN pengguna a ON a.id_pengguna = n.admin_id
+       WHERE n.id_naskah = $1::integer
+       LIMIT 1`,
+      [idNaskah]
+    );
+
+    const adminPemegang = pemegang.rows[0]?.admin_id;
+    const namaPemegang = pemegang.rows[0]?.nama_lengkap;
+
+    if (!adminPemegang) {
+      throw conflict("Naskah belum ditangani siapa pun");
+    }
+
+    const milikSendiri = Number(adminPemegang) === Number(req.user.id_pengguna);
+    if (!milikSendiri && req.user.role !== "super_admin") {
+      throw conflict(
+        `Naskah sedang ditangani oleh ${namaPemegang ?? "admin lain"}. Hanya pemilik klaim atau super admin yang dapat melepas.`
+      );
+    }
+
+    await pool.query(
+      `UPDATE naskah
+       SET admin_id = NULL,
+           diklaim_pada = NULL,
+           updated_at = now()
+       WHERE id_naskah = $1::integer`,
+      [idNaskah]
+    );
+
+    await catatLog({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Lepas Naskah",
+      objek: "Naskah",
+      detail: `${naskah.kode_pesanan} - ${naskah.judul}`,
+    });
+
+    res.json({ message: `Klaim naskah ${naskah.kode_pesanan} berhasil dilepas` });
   })
 );
 
@@ -640,6 +791,9 @@ const ubahStatusPembayaran = async (req, statusBaru, catatan) => {
   if (pembayaran.status_pembayaran === statusBaru) {
     throw conflict(`Pembayaran sudah berstatus ${statusBaru}`);
   }
+
+  const naskahLengkap = await ambilNaskahAktif(pembayaran.id_naskah);
+  pastikanBolehProses(naskahLengkap, req);
 
   const client = await pool.connect();
   try {

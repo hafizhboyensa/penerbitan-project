@@ -5,7 +5,7 @@ import Modal from "../../components/ui/Modal";
 import Pagination from "../../components/ui/Pagination";
 import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
 import { IconCheckCircle, IconEye, IconFile, IconSearch, IconX } from "../../components/icons";
-import api, { getErrorMessage } from "../../lib/api";
+import api, { downloadBlob, getErrorMessage } from "../../lib/api";
 import { pembayaranKeUI } from "../../lib/admin";
 
 const PER_HALAMAN = 8;
@@ -393,11 +393,12 @@ const KelolaPembayaran = () => {
             <div>
               <p className="mb-2 text-sm font-semibold text-ink">Bukti Transfer</p>
               {detail.buktiUrl ? (
-                <a
-                  href={detail.buktiUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-slate-50 px-6 py-8 text-center transition-colors hover:border-amber-300 hover:bg-amber-50/40"
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadBlob(detail.buktiUrl, `${detail.kode}-bukti`)
+                  }
+                  className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-slate-50 px-6 py-8 text-center transition-colors hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer"
                 >
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-navy-600 shadow-sm">
                     <IconFile className="h-6 w-6" />
@@ -408,7 +409,7 @@ const KelolaPembayaran = () => {
                   <p className="mt-1 text-sm text-ink">{detail.bank}</p>
                   <p className="text-xs text-muted-light">{detail.waktu}</p>
                   <p className="mt-3 text-lg font-bold text-navy-700">{detail.jumlahTeks}</p>
-                </a>
+                </button>
               ) : (
                 <p className="rounded-lg border border-line bg-slate-50 px-4 py-3 text-sm text-muted">
                   Bukti transfer tidak tersedia.

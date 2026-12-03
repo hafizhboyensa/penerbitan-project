@@ -8,8 +8,9 @@ import {
   IconEdit,
   IconTrash,
   IconCheckCircle,
+  IconUser,
 } from "../../components/icons";
-import api, { getErrorMessage } from "../../lib/api";
+import api, { downloadBlob, getErrorMessage } from "../../lib/api";
 import { naskahKeUI, statusKeUI } from "../../lib/admin";
 import { formatDateTime } from "../../lib/format";
 import { useAuth } from "../../context/AuthContext";
@@ -33,6 +34,9 @@ const DetailNaskah = () => {
   const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
 
   const bolehHapus = user?.role === "super_admin";
+  const milikSaya = Number(naskah?.admin?.id_pengguna) === Number(user?.id_pengguna);
+  const superAdmin = user?.role === "super_admin";
+  const terkunci = naskah?.admin && !milikSaya && !superAdmin;
 
   const muat = useCallback(async () => {
     setMemuat(true);
@@ -80,8 +84,40 @@ const DetailNaskah = () => {
     muatRiwayat();
   }, [muat, muatRiwayat]);
 
+  const handleKlaim = async () => {
+    if (menyimpan) return;
+    setMenyimpan(true);
+    setError("");
+    setPesan("");
+    try {
+      const res = await api.patch(`/admin/naskah/${id}/klaim`);
+      setPesan(res.data.message);
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengklaim naskah."));
+    } finally {
+      setMenyimpan(false);
+    }
+  };
+
+  const handleLepas = async () => {
+    if (menyimpan) return;
+    setMenyimpan(true);
+    setError("");
+    setPesan("");
+    try {
+      const res = await api.patch(`/admin/naskah/${id}/lepas`);
+      setPesan(res.data.message);
+      await muat();
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal melepas klaim naskah."));
+    } finally {
+      setMenyimpan(false);
+    }
+  };
+
   const simpanStatus = async () => {
-    if (!naskah || menyimpan) return;
+    if (!naskah || menyimpan || terkunci) return;
 
     const target = statusList.find((s) => s.nama === editStatus);
     if (!target) return setError("Status tidak valid.");
@@ -108,7 +144,7 @@ const DetailNaskah = () => {
   };
 
   const konfirmasiBayar = async () => {
-    if (!naskah || menyimpan) return;
+    if (!naskah || menyimpan || terkunci) return;
 
     const idPembayaran = naskah.detail?.pembayaran?.id_pembayaran;
     if (!idPembayaran) return setError("Naskah ini belum memiliki data pembayaran.");
@@ -197,6 +233,7 @@ const DetailNaskah = () => {
             <button
               type="button"
               onClick={() => navigate(`/panel/naskah/${id}/edit`)}
+              disabled={terkunci}
               className="btn-outline"
             >
               <IconEdit className="h-4 w-4" />
@@ -220,6 +257,64 @@ const DetailNaskah = () => {
 
       {naskah && (
         <>
+          {/* Banner Penanggung Jawab */}
+          <Card>
+            <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <div className={`rounded-xl p-3 ${naskah.admin ? "bg-navy-50 text-navy-700" : "bg-amber-50 text-amber-700"}`}>
+                  <IconUser className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
+                    Penanggung Jawab Tugas
+                  </p>
+                  <p className="mt-0.5 text-base font-semibold text-ink">
+                    {naskah.admin
+                      ? milikSaya
+                        ? "Ditangani oleh Anda sendiri"
+                        : `Ditangani oleh ${naskah.admin.nama}`
+                      : "Belum diklaim oleh admin manapun"}
+                  </p>
+                  {naskah.admin?.diklaim_pada && (
+                    <p className="text-xs text-muted-light">
+                      Sejak {formatDateTime(naskah.admin.diklaim_pada)}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {!naskah.admin && (
+                  <button
+                    type="button"
+                    onClick={handleKlaim}
+                    disabled={menyimpan}
+                    className="btn-primary"
+                  >
+                    Ambil / Klaim Naskah
+                  </button>
+                )}
+                {naskah.admin && (milikSaya || superAdmin) && (
+                  <button
+                    type="button"
+                    onClick={handleLepas}
+                    disabled={menyimpan}
+                    className="btn-outline text-red-600 border-red-200 hover:bg-red-50"
+                  >
+                    Lepas Klaim
+                  </button>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          {terkunci && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <span className="font-semibold">Naskah Terkunci: </span>
+              Naskah ini sedang ditangani oleh <span className="font-semibold">{naskah.admin.nama}</span>. Anda tidak dapat mengubah status atau mengedit naskah ini kecuali mengambil alih klaim (oleh super admin) atau meminta admin bersangkutan melepas tugasnya.
+            </div>
+          )}
+
           <Card>
             <div className="border-b border-line px-5 py-4">
               <h2 className="card-title">{naskah.judul}</h2>
@@ -295,14 +390,18 @@ const DetailNaskah = () => {
               )}
 
               {naskah.berkasUrl && (
-                <a
-                  href={naskah.berkasUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadBlob(
+                      naskah.berkasUrl,
+                      `${naskah.kode}-berkas`
+                    )
+                  }
                   className="btn-outline btn-sm"
                 >
                   Unduh Berkas Naskah
-                </a>
+                </button>
               )}
             </div>
           </Card>
@@ -322,6 +421,7 @@ const DetailNaskah = () => {
                   id="override-status"
                   className="input"
                   value={editStatus}
+                  disabled={terkunci}
                   onChange={(e) => setEditStatus(e.target.value)}
                 >
                   {daftarStatus.map((s) => (
@@ -329,8 +429,7 @@ const DetailNaskah = () => {
                   ))}
                 </select>
                 <p className="field-hint">
-                  Perubahan status disimpan ke server, dicatat di riwayat, dan penulis menerima
-                  notifikasi.
+                  Perubahan status disimpan ke server, dicatat di riwayat, dan penulis menerima notifikasi.
                 </p>
               </div>
 
@@ -339,7 +438,7 @@ const DetailNaskah = () => {
                   <button
                     type="button"
                     onClick={konfirmasiBayar}
-                    disabled={menyimpan}
+                    disabled={menyimpan || terkunci}
                     className="btn-outline"
                   >
                     <IconCheckCircle className="h-4 w-4" />
@@ -349,7 +448,7 @@ const DetailNaskah = () => {
                 <button
                   type="button"
                   onClick={simpanStatus}
-                  disabled={menyimpan}
+                  disabled={menyimpan || terkunci}
                   className="btn-primary"
                 >
                   {menyimpan ? "Menyimpan…" : "Simpan Status"}
@@ -411,8 +510,7 @@ const DetailNaskah = () => {
               <div className="space-y-3 px-5 py-5">
                 {konfirmasiHapus && (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                    Naskah akan dihapus (soft delete) dan hilang dari daftar. Tekan tombol hapus
-                    sekali lagi untuk melanjutkan.
+                    Naskah akan dihapus (soft delete) dan hilang dari daftar. Tekan tombol hapus sekali lagi untuk melanjutkan.
                   </div>
                 )}
 
