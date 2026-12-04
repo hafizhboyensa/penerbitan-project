@@ -147,37 +147,6 @@ const Profil = () => {
         )}
       </Card>
 
-      {/* Menu Links */}
-      <Card>
-        <CardHeader title="Pengaturan" subtitle="Kelola profil dan keamanan akun." />
-        <div className="divide-y divide-line px-5 pb-2 sm:px-6">
-          <Link
-            to="/penulis/profil/ubah"
-            className="flex items-center justify-between py-3 text-sm font-medium text-ink hover:text-navy-700"
-          >
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                <IconEdit className="h-4 w-4" />
-              </span>
-              <span>Ubah Profil</span>
-            </div>
-            <IconChevronRight className="h-5 w-5 text-muted-light" />
-          </Link>
-          <Link
-            to="/penulis/profil/sandi"
-            className="flex items-center justify-between py-3 text-sm font-medium text-ink hover:text-navy-700"
-          >
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                <IconLock className="h-4 w-4" />
-              </span>
-              <span>Ubah Kata Sandi</span>
-            </div>
-            <IconChevronRight className="h-5 w-5 text-muted-light" />
-          </Link>
-        </div>
-      </Card>
-
       {/* Logout Button */}
       <Card className="border-red-200 bg-red-50/30">
         <div className="px-5 py-5 sm:px-6">

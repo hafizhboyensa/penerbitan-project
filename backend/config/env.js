@@ -41,6 +41,7 @@ export const env = {
     logoMb: keAngka(process.env.MAX_LOGO_MB, 2),
   },
   emailMode: process.env.EMAIL_MODE || "console",
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   seed: {
     nama: process.env.SEED_SUPER_ADMIN_NAMA || "Super Admin",
     email: process.env.SEED_SUPER_ADMIN_EMAIL || "superadmin@example.com",

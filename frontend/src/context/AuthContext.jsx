@@ -53,18 +53,25 @@ export const AuthProvider = ({ children }) => {
     return res.data;
   }, []);
 
+  const loginWithGoogle = useCallback(async (credential) => {
+    const res = await api.post("/auth/google", { credential });
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
       setUser,
       loading,
       login,
+      loginWithGoogle,
       register,
       logout,
       updateProfile,
       changePassword,
     }),
-    [user, loading, login, register, logout, updateProfile, changePassword]
+    [user, loading, login, loginWithGoogle, register, logout, updateProfile, changePassword]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

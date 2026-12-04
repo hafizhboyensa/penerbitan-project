@@ -45,6 +45,7 @@ import Profil from "./pages/penulis/Profil";
 import UbahProfil from "./pages/penulis/UbahProfil";
 import UbahKataSandi from "./pages/penulis/UbahKataSandi";
 import DetailNaskahPenulis from "./pages/penulis/DetailNaskah";
+import LengkapiProfilGoogle from "./pages/penulis/LengkapiProfilGoogle";
 
 /* ------------------------------------------------------------------ */
 /* Menu panel: satu definisi, disaring sesuai role pengguna            */
@@ -228,6 +229,8 @@ const App = () => {
             <Route path="sandi" element={<UbahKataSandi />} />
           </Route>
         </Route>
+
+        <Route path="/lengkapi-profil-google" element={<LengkapiProfilGoogle />} />
 
         <Route path="*" element={<NotFound />} />
       </Routes>

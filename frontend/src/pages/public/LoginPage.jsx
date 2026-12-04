@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PublicAuthNavbar } from "../../components/layout/PublicNavbar";
 import { PublicAuthFooter } from "../../components/layout/PublicFooter";
+import GoogleLoginButton from "../../components/auth/GoogleLoginButton";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/api";
 import { deteksiIdentifier } from "../../lib/validasi";
@@ -99,9 +100,8 @@ export default function LoginPage() {
       navigate(getHomePath(user.role), { replace: true });
     } catch (err) {
       setError(
-        err?.response?.status === 400
-          ? "Email/nomor WhatsApp atau kata sandi salah."
-          : getErrorMessage(err, "Email/nomor WhatsApp atau kata sandi salah.")
+        err?.response?.data?.message ||
+        getErrorMessage(err, "Email/nomor WhatsApp atau kata sandi salah.")
       );
     } finally {
       setLoading(false);
@@ -140,7 +140,20 @@ export default function LoginPage() {
             Pantau naskah dan kelola pemesanan dari satu tempat.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+          <div className="mt-6">
+            <GoogleLoginButton label="Masuk dengan Google" />
+          </div>
+
+          <div className="relative my-6 flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <span className="relative bg-white px-3 text-xs uppercase tracking-wider text-muted-light">
+              Atau dengan email
+            </span>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
               <div
                 role="alert"

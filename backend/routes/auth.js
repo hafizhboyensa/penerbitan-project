@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 import pool from "../config/db.js";
 import env from "../config/env.js";
 import { protect } from "../middleware/auth.js";
@@ -186,6 +187,10 @@ router.post(
     const userData = await cariPenggunaByIdentifier(identifier);
     if (!userData) throw badRequest("Email/nomor WhatsApp atau kata sandi salah");
 
+    if (!userData.password) {
+      throw badRequest("Akun ini terdaftar via Google, silakan masuk dengan Google");
+    }
+
     const cocok = await bcrypt.compare(password, userData.password);
     if (!cocok) throw badRequest("Email/nomor WhatsApp atau kata sandi salah");
     if (!userData.aktif) throw forbidden("Akun Anda sedang tidak aktif");
@@ -229,16 +234,22 @@ router.put(
   "/profile",
   protect,
   asyncHandler(async (req, res) => {
-    wajibIsi(req.body, ["nama_lengkap", "email", "no_kontak"]);
+    wajibIsi(req.body, ["nama_lengkap", "no_kontak"]);
 
     const nama = teks(req.body.nama_lengkap);
-    const email = teks(req.body.email).toLowerCase();
+    const emailBaru = teks(req.body.email);
+    const email = emailBaru ? emailBaru.toLowerCase() : (req.user?.email || "").toLowerCase();
     const nomor = normalisasiNomor(req.body.no_kontak);
     const institusi = teks(req.body.institusi);
 
     if (!nama) throw badRequest("Nama lengkap wajib diisi");
     if (nama.length > 150) throw badRequest("Nama lengkap maksimal 150 karakter");
-    if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+    if (emailBaru) {
+      if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+      if (await emailTerpakai(email, req.user.id_pengguna)) {
+        throw conflict("Email sudah dipakai akun lain");
+      }
+    }
     if (!validasiNomorWhatsApp(nomor)) {
       throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
     }
@@ -498,6 +509,164 @@ router.post(
     res.json({
       message: "Kata sandi berhasil diperbarui. Silakan masuk kembali.",
     });
+  })
+);
+
+// Google Auth (Login / Register dengan Google) -----------------
+router.post(
+  "/google",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    const { credential } = req.body;
+    if (!credential) throw badRequest("Google credential token wajib disertakan");
+
+    const clientId = env.googleClientId || process.env.GOOGLE_CLIENT_ID;
+    const client = new OAuth2Client(clientId);
+
+    let payload;
+    try {
+      const ticket = await client.verifyIdToken({
+        idToken: credential,
+        audience: clientId ? [clientId] : undefined,
+      });
+      payload = ticket.getPayload();
+    } catch (err) {
+      throw badRequest(`Verifikasi Google gagal: ${err.message}`);
+    }
+
+    if (!payload || !payload.email) {
+      throw badRequest("Data akun Google tidak valid");
+    }
+
+    const email = payload.email.toLowerCase();
+    const nama_lengkap = '';
+
+    // Cek apakah pengguna sudah terdaftar
+    let hasil = await pool.query(
+      `SELECT ${USER_LOGIN} FROM pengguna
+       WHERE lower(email) = lower($1::character varying)
+       LIMIT 1`,
+      [email]
+    );
+
+    let userData = hasil.rows[0] ?? null;
+
+    if (!userData) {
+      // Buat akun baru secara otomatis sebagai penulis dengan password = NULL
+      const insertRes = await pool.query(
+        `INSERT INTO pengguna (nama_lengkap, email, no_kontak, password, role, aktif)
+         VALUES ($1::character varying, $2::character varying, NULL, NULL, 'penulis', true)
+         RETURNING ${USER_LOGIN}`,
+        [nama_lengkap, email]
+      );
+      userData = insertRes.rows[0];
+
+      logAman({
+        id_pengguna: userData.id_pengguna,
+        role: userData.role,
+        aksi: "Daftar Akun Google",
+        objek: "Akun penulis",
+        detail: `Pendaftaran otomatis via Google (${email})`,
+      });
+    }
+
+    if (!userData.aktif) throw forbidden("Akun Anda sedang tidak aktif");
+
+    const user = serializeUser(userData);
+
+    // Jika profil belum lengkap (nama_lengkap kosong), jangan set cookie login.
+    // Pengguna diarahkan ke halaman lengkapi profil terlebih dahulu.
+    if (!user.nama_lengkap || user.nama_lengkap.trim() === "") {
+      logAman({
+        id_pengguna: user.id_pengguna,
+        role: user.role,
+        aksi: "Daftar Akun Google - Profil Belum Lengkap",
+        objek: "Akun pengguna",
+        detail: `Akun baru via Google perlu melengkapi profil (${email})`,
+      });
+
+      return res.json({
+        user,
+        profilBelumLengkap: true,
+        message: "Silakan lengkapi profil sebelum login.",
+      });
+    }
+
+    setCookieLogin(res, user.id_pengguna);
+
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Login Google",
+      objek: "Akun pengguna",
+      detail: `Login berhasil via Google (${email})`,
+    });
+
+    res.json({ user, profilBelumLengkap: false });
+  })
+);
+
+// Lengkapi profil setelah register via Google (tanpa perlu login sebelumnya)
+router.post(
+  "/google/lengkapi-profil",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    wajibIsi(req.body, ["email", "nama_lengkap", "no_kontak"]);
+
+    const email = teks(req.body.email).toLowerCase();
+    const nama = teks(req.body.nama_lengkap);
+    const nomor = normalisasiNomor(req.body.no_kontak);
+    const institusi = teks(req.body.institusi);
+
+    if (!email) throw badRequest("Email wajib diisi");
+    if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+    if (!nama) throw badRequest("Nama lengkap wajib diisi");
+    if (nama.length > 150) throw badRequest("Nama lengkap maksimal 150 karakter");
+    if (!validasiNomorWhatsApp(nomor)) {
+      throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
+    }
+    if (institusi.length > 255) throw badRequest("Institusi maksimal 255 karakter");
+
+    const hasil = await pool.query(
+      `SELECT id_pengguna FROM pengguna WHERE lower(email) = lower($1::character varying) LIMIT 1`,
+      [email]
+    );
+    if (hasil.rows.length === 0) {
+      throw badRequest("Akun dengan email tersebut tidak ditemukan");
+    }
+    const id_pengguna = hasil.rows[0].id_pengguna;
+
+    if (await emailTerpakai(email, id_pengguna)) {
+      throw conflict("Email sudah dipakai akun lain");
+    }
+    if (await nomorTerpakai(nomor, id_pengguna)) {
+      throw conflict("Nomor WhatsApp sudah dipakai akun lain");
+    }
+
+    const updateRes = await pool.query(
+      `UPDATE pengguna
+       SET nama_lengkap = $1::character varying,
+           email = $2::character varying,
+           no_kontak = $3::character varying,
+           institusi = $4::character varying,
+           updated_at = now()
+       WHERE id_pengguna = $5::integer
+       RETURNING ${USER_PUBLIK}`,
+      [nama, email, nomor, institusi || null, id_pengguna]
+    );
+
+    const user = serializeUser(updateRes.rows[0]);
+    setCookieLogin(res, user.id_pengguna);
+
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Lengkapi Profil Google",
+      objek: "Akun pengguna",
+      detail: "Data profil diisi dan login berhasil",
+    });
+
+    res.json({ message: "Profil berhasil lengkap. Login berhasil.", user });
   })
 );
 
