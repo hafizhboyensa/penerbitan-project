@@ -130,10 +130,10 @@ const template = [
   {
     id: "reset-password",
     nama: "Reset Password",
-    deskripsi: "Dikirim saat pengguna meminta tautan reset kata sandi.",
+    deskripsi: "Dikirim saat pengguna meminta kode verifikasi reset kata sandi.",
     jenis: "email",
-    subjek: "Reset kata sandi akun {nama_penulis}",
-    isi: "Halo {nama_penulis}, kami menerima permintaan reset kata sandi. Tautan ini berlaku 30 menit. Abaikan email ini jika Anda tidak meminta reset. Tim {nama_cv}",
+    subjek: "Kode verifikasi reset kata sandi akun {nama_penulis}",
+    isi: "Halo {nama_penulis}, kami menerima permintaan reset kata sandi. Masukkan kode verifikasi 6 digit yang dikirim ke email/WhatsApp Anda. Kode berlaku 5 menit. Abaikan pesan ini jika Anda tidak meminta reset. Tim {nama_cv}",
   },
   {
     id: "status-naskah",

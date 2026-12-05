@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -10,7 +9,7 @@ import { authLimiter, resetLimiter } from "../middleware/rateLimit.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { badRequest, conflict, forbidden } from "../utils/AppError.js";
 import { catatLog } from "../utils/audit.js";
-import { kirimEmail, kirimWhatsAppFonnte, kirimEmailResetPassword } from "../utils/notifikasi.js";
+import { kirimEmail, kirimWhatsAppFonnte } from "../utils/notifikasi.js";
 import {
   bentukPencarianNomor,
   normalisasiNomor,
@@ -52,16 +51,6 @@ const serializeUser = (row) => ({
   aktif: row.aktif !== false,
   created_at: row.created_at,
 });
-
-const hashToken = (token) =>
-  crypto.createHash("sha256").update(String(token)).digest("hex");
-
-const maskEmail = (email = "") => {
-  const [lokal, domain] = String(email).split("@");
-  if (!domain) return email;
-  if (lokal.length <= 2) return `${lokal[0] ?? ""}***@${domain}`;
-  return `${lokal.slice(0, 2)}${"*".repeat(Math.min(lokal.length - 2, 4))}@${domain}`;
-};
 
 const logAman = (data) => {
   catatLog(data).catch((error) => {
@@ -453,29 +442,12 @@ router.put(
     if (!cocok) throw badRequest("Kata sandi lama salah");
 
     const hash = await bcrypt.hash(baru, 12);
-    const client = await pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        `UPDATE pengguna
-         SET password = $1::character varying, updated_at = now()
-         WHERE id_pengguna = $2::integer`,
-        [hash, req.user.id_pengguna]
-      );
-      await client.query(
-        `UPDATE password_reset
-         SET sudah_dipakai = true
-         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
-        [req.user.id_pengguna]
-      );
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    await pool.query(
+      `UPDATE pengguna
+       SET password = $1::character varying, updated_at = now()
+       WHERE id_pengguna = $2::integer`,
+      [hash, req.user.id_pengguna]
+    );
 
     logAman({
       id_pengguna: req.user.id_pengguna,
@@ -490,6 +462,8 @@ router.put(
 );
 
 // Lupa kata sandi --------------------------------------------
+// OTP 6 digit disimpan di kolom otp_code/otp_expiry tabel pengguna
+// (tanpa tabel password_reset), berlaku 5 menit, cooldown kirim ulang 1 menit.
 router.post(
   "/forgot-password",
   resetLimiter,
@@ -499,152 +473,156 @@ router.post(
       throw badRequest("Email atau nomor WhatsApp wajib diisi");
     }
 
-    const pesan =
-      "Jika akun terdaftar, tautan reset telah dikirim ke email terdaftar.";
     const user = await cariPenggunaByIdentifier(identifier);
 
-    if (!user || !user.aktif) {
-      return res.json({ message: pesan });
+    if (!user) {
+      throw badRequest("Email atau nomor WhatsApp tidak terdaftar.");
+    }
+    if (!user.aktif) {
+      throw badRequest(
+        "Akun belum diverifikasi. Silakan verifikasi akun Anda terlebih dahulu."
+      );
+    }
+    if (!user.password) {
+      throw badRequest(
+        "Akun ini terdaftar via Google, silakan masuk dengan Google"
+      );
     }
 
-    const token = crypto.randomBytes(32).toString("hex");
-    const tokenHash = hashToken(token);
-    const client = await pool.connect();
+    const pesan = "Kode verifikasi telah dikirim.";
 
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        `UPDATE password_reset
-         SET sudah_dipakai = true
-         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
-        [user.id_pengguna]
+    const otpHasil = await pool.query(
+      `SELECT otp_code, otp_expiry FROM pengguna WHERE id_pengguna = $1::integer`,
+      [user.id_pengguna]
+    );
+    const tersimpan = otpHasil.rows[0] ?? {};
+
+    // Cooldown 1 menit sejak kode terakhir dikirim (otp_expiry - 5 menit + 1 menit)
+    if (tersimpan.otp_code && tersimpan.otp_expiry) {
+      const issueAt = new Date(
+        new Date(tersimpan.otp_expiry).getTime() - 5 * 60 * 1000
       );
-      await client.query(
-        `INSERT INTO password_reset (id_pengguna, token, kedaluwarsa, sudah_dipakai)
-         VALUES ($1::integer, $2::character varying, now() + interval '30 minutes', false)`,
-        [user.id_pengguna, tokenHash]
-      );
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
+      const batasTunggu = issueAt.getTime() + 60 * 1000;
+      const sekarang = Date.now();
+      if (sekarang < batasTunggu) {
+        const sisaDetik = Math.ceil((batasTunggu - sekarang) / 1000);
+        throw badRequest(
+          `Harus tunggu ${sisaDetik} detik sebelum meminta kode ulang.`
+        );
+      }
     }
 
-    await kirimEmailResetPassword({
-      email: user.email,
-      nama: user.nama_lengkap,
-      token,
-    }).catch((error) => {
-      console.warn("Gagal mengirim email reset:", error.message);
-    });
+    const viaEmail = teks(identifier).includes("@");
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 menit
+
+    const pesanOtp = `Halo ${user.nama_lengkap},\n\nKode verifikasi reset kata sandi akun Literasi Langsung Terbit Anda adalah: *${otp}*.\n\nBerlaku selama 5 menit. Jangan berikan kode ini kepada siapa pun.`;
+
+    // Kirim lebih dulu agar kode lama tetap valid bila pengiriman gagal.
+    if (viaEmail) {
+      await kirimEmail({
+        to: user.email,
+        subject: "Kode Verifikasi Reset Kata Sandi",
+        text: pesanOtp,
+      });
+    } else {
+      await kirimWhatsAppFonnte({
+        target: user.no_kontak,
+        message: pesanOtp,
+      });
+    }
+
+    await pool.query(
+      `UPDATE pengguna
+       SET otp_code = $1::character varying, otp_expiry = $2::timestamp without time zone, updated_at = now()
+       WHERE id_pengguna = $3::integer`,
+      [otp, expiry, user.id_pengguna]
+    );
 
     logAman({
       id_pengguna: user.id_pengguna,
       role: user.role,
       aksi: "Minta Reset Kata Sandi",
       objek: "Akun pengguna",
-      detail: "Tautan reset dibuat",
+      detail: `Kode OTP reset dikirim via ${viaEmail ? "email" : "whatsapp"}`,
     });
-
-    res.json({ message: pesan });
-  })
-);
-
-// Validasi token reset ---------------------------------------
-router.get(
-  "/reset-password/:token",
-  resetLimiter,
-  asyncHandler(async (req, res) => {
-    const token = teks(req.params.token);
-    if (!token) throw badRequest("Token reset tidak ditemukan");
-
-    const hasil = await pool.query(
-      `SELECT pr.id_reset, u.email
-       FROM password_reset pr
-       JOIN pengguna u ON u.id_pengguna = pr.id_pengguna
-       WHERE pr.token = $1::character varying
-         AND pr.sudah_dipakai = false
-         AND pr.kedaluwarsa > now()
-         AND u.aktif = true
-       LIMIT 1`,
-      [hashToken(token)]
-    );
-
-    if (hasil.rows.length === 0) {
-      throw badRequest("Tautan reset tidak valid atau sudah kedaluwarsa");
-    }
 
     res.json({
-      valid: true,
-      email: maskEmail(hasil.rows[0].email),
+      message: pesan,
+      kanal: viaEmail ? "email" : "whatsapp",
+      otp_expiry: expiry.toISOString(),
     });
   })
 );
 
-// Simpan kata sandi baru -------------------------------------
+// Simpan kata sandi baru ---------------------------------------
+// Menerima identifier + otp + password; OTP cocok -> password diperbarui
+// dan OTP langsung dihapus (sekali pakai).
 router.post(
   "/reset-password",
   resetLimiter,
   asyncHandler(async (req, res) => {
-    const token = teks(req.body.token);
+    const identifier = req.body.identifier ?? req.body.email;
+    const otpInput = teks(req.body.otp).replace(/\D/g, "");
     const password = validasiKataSandi(
       req.body.password ?? req.body.password_baru
     );
 
-    if (!token) throw badRequest("Token reset tidak ditemukan");
-
-    const tokenHash = hashToken(token);
-    const client = await pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      const hasil = await client.query(
-        `SELECT pr.id_reset, pr.id_pengguna
-         FROM password_reset pr
-         JOIN pengguna u ON u.id_pengguna = pr.id_pengguna
-         WHERE pr.token = $1::character varying
-           AND pr.sudah_dipakai = false
-           AND pr.kedaluwarsa > now()
-           AND u.aktif = true
-         FOR UPDATE OF pr`,
-        [tokenHash]
-      );
-
-      if (hasil.rows.length === 0 || !hasil.rows[0].id_pengguna) {
-        throw badRequest("Tautan reset tidak valid atau sudah kedaluwarsa");
-      }
-
-      const idPengguna = hasil.rows[0].id_pengguna;
-      const hash = await bcrypt.hash(password, 12);
-
-      await client.query(
-        `UPDATE pengguna
-         SET password = $1::character varying, updated_at = now()
-         WHERE id_pengguna = $2::integer`,
-        [hash, idPengguna]
-      );
-      await client.query(
-        `UPDATE password_reset
-         SET sudah_dipakai = true
-         WHERE id_pengguna = $1::integer AND sudah_dipakai = false`,
-        [idPengguna]
-      );
-      await client.query("COMMIT");
-
-      logAman({
-        id_pengguna: idPengguna,
-        aksi: "Reset Kata Sandi",
-        objek: "Akun pengguna",
-        detail: "Kata sandi direset melalui tautan email",
-      });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
+    if (!teks(identifier)) {
+      throw badRequest("Email atau nomor WhatsApp wajib diisi");
     }
+    if (otpInput.length !== 6) {
+      throw badRequest("Kode verifikasi harus 6 digit");
+    }
+
+    const user = await cariPenggunaByIdentifier(identifier);
+    if (!user || !user.aktif) {
+      throw badRequest("Kode verifikasi salah atau sudah kedaluwarsa");
+    }
+    if (!user.password) {
+      throw badRequest(
+        "Akun ini terdaftar via Google, silakan masuk dengan Google"
+      );
+    }
+
+    const otpHasil = await pool.query(
+      `SELECT otp_code, otp_expiry FROM pengguna WHERE id_pengguna = $1::integer`,
+      [user.id_pengguna]
+    );
+    const tersimpan = otpHasil.rows[0];
+
+    if (
+      !tersimpan?.otp_code ||
+      String(tersimpan.otp_code).trim() !== otpInput
+    ) {
+      throw badRequest("Kode verifikasi salah");
+    }
+
+    if (
+      tersimpan.otp_expiry &&
+      new Date() > new Date(tersimpan.otp_expiry)
+    ) {
+      throw badRequest(
+        "Kode verifikasi sudah kedaluwarsa. Silakan kirim ulang."
+      );
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+
+    await pool.query(
+      `UPDATE pengguna
+       SET password = $1::character varying, otp_code = NULL, otp_expiry = NULL, updated_at = now()
+       WHERE id_pengguna = $2::integer`,
+      [hash, user.id_pengguna]
+    );
+
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Reset Kata Sandi",
+      objek: "Akun pengguna",
+      detail: "Kata sandi direset melalui kode verifikasi OTP",
+    });
 
     res.json({
       message: "Kata sandi berhasil diperbarui. Silakan masuk kembali.",

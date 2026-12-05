@@ -224,7 +224,7 @@ export default function LoginPage() {
                   to="/lupa-password"
                   className="text-[#284870] hover:underline text-sm font-semibold leading-5"
                 >
-                  Lupa Password?
+                  Lupa Kata Sandi?
                 </Link>
               </div>
             </div>

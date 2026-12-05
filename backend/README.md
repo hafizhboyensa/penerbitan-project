@@ -31,11 +31,10 @@ Health check: `GET http://localhost:5000/api/health`
 - `POST /api/auth/logout` — hapus cookie sesi.
 - `PUT /api/auth/profile` — perbarui nama, email, WhatsApp, dan institusi.
 - `PUT /api/auth/password` — ubah kata sandi dengan verifikasi kata sandi lama.
-- `POST /api/auth/forgot-password` — kirim tautan reset ke email terdaftar.
-- `GET /api/auth/reset-password/:token` — validasi token reset.
-- `POST /api/auth/reset-password` — simpan kata sandi baru.
+- `POST /api/auth/forgot-password` — kirim kode OTP 6 digit (email/WhatsApp) untuk reset kata sandi.
+- `POST /api/auth/reset-password` — simpan kata sandi baru dengan identifier + OTP.
 
-Token reset disimpan sebagai hash SHA-256, berlaku 30 menit, dan hanya bisa dipakai sekali. Login/register dibatasi 30 permintaan per 15 menit; alur reset dibatasi 10 permintaan per jam.
+Kode OTP reset disimpan di kolom `otp_code`/`otp_expiry` tabel pengguna, berlaku 5 menit, cooldown kirim ulang 1 menit, dan hanya bisa dipakai sekali. Login/register dibatasi 30 permintaan per 15 menit; alur reset dibatasi 10 permintaan per jam.
 
 ## Script
 

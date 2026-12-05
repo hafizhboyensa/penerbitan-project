@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { PublicAuthNavbar } from "../../components/layout/PublicNavbar";
 import { PublicAuthFooter } from "../../components/layout/PublicFooter";
 import api, { getErrorMessage } from "../../lib/api";
@@ -9,13 +9,11 @@ import {
   IconCheckCircle,
   IconEye,
   IconEyeOff,
-  IconKey,
-  IconLock,
 } from "../../components/icons";
 
 const LANGKAH = {
   EMAIL: "email",
-  TERKIRIM: "terkirim",
+  OTP: "otp",
   SANDI: "sandi",
   SELESAI: "selesai",
 };
@@ -25,11 +23,8 @@ const KELAS_INPUT =
 
 const KELAS_LABEL = "block text-[#1D293D] text-sm font-medium leading-5 mb-1.5";
 
-const IkonHeader = ({ children }) => (
-  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F0F4F9] text-[#1E3A5F]">
-    {children}
-  </div>
-);
+const KELAS_TOMBOL =
+  "w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold";
 
 const PesanError = ({ pesan }) =>
   pesan ? (
@@ -41,86 +36,118 @@ const PesanError = ({ pesan }) =>
     </div>
   ) : null;
 
-const TombolKembali = () => (
-  <Link
-    to="/login"
-    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg text-sm font-semibold leading-5 text-[#45556C] transition-colors hover:text-[#1E3A5F]"
+const TombolBackIkon = ({ onClick, label }) => (
+  <button
+    type="button"
+    aria-label={label}
+    title={label}
+    onClick={onClick}
+    className="mt-0.5 w-10 h-10 shrink-0 flex items-center justify-center rounded-full border border-slate-200 text-[#1E3A5F] hover:bg-slate-50 transition cursor-pointer"
   >
-    <IconArrowLeft className="h-4 w-4" />
-    Kembali ke halaman Masuk
-  </Link>
+    <IconArrowLeft className="h-5 w-5" />
+  </button>
 );
 
 /**
  * Alur lupa kata sandi dalam satu halaman:
  *   1. masukkan email / nomor WhatsApp
- *   2. konfirmasi tautan terkirim
+ *   2. masukkan kode OTP 6 digit yang dikirim (email/WhatsApp)
  *   3. buat kata sandi baru
- *   4. selesai
+ *   4. selesai -> diarahkan ke halaman masuk
  *
- * Tautan reset memakai token dari email:
- *   /reset-password?token=...
+ * OTP diverifikasi bersama kata sandi baru di POST /auth/reset-password
+ * (identifier + otp + password), disimpan backend di tabel pengguna.
  */
-export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAwal = "" }) {
+export default function LupaPassword() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") ?? "";
 
-  const [langkah, setLangkah] = useState(langkahAwal);
-  const [identifier, setIdentifier] = useState(identifierAwal);
-  const [tujuan, setTujuan] = useState(identifierAwal);
+  const [langkah, setLangkah] = useState(LANGKAH.EMAIL);
+  const [identifier, setIdentifier] = useState("");
+  const [tujuan, setTujuan] = useState("");
+
+  // 6 digit OTP terpisah
+  const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
+  const [otpFinal, setOtpFinal] = useState("");
+  const inputRefs = useRef([]);
+
   const [sandiBaru, setSandiBaru] = useState("");
   const [konfirmasi, setKonfirmasi] = useState("");
   const [lihatSandi, setLihatSandi] = useState(false);
   const [lihatKonfirmasi, setLihatKonfirmasi] = useState(false);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(false);
-  const [memuatToken, setMemuatToken] = useState(false);
-  const [tokenValid, setTokenValid] = useState(
-    langkahAwal === LANGKAH.SANDI ? false : null
-  );
-  const [pesanUlang, setPesanUlang] = useState("");
+
+  const [expiraAt, setExpiraAt] = useState(null); // timestamp ms kode sudah kedaluwarsa
+  const [masaNow, setMasaNow] = useState(0); // tick counter tiap detik
 
   useEffect(() => {
-    if (langkahAwal !== LANGKAH.SANDI) return undefined;
+    const tick = () => setMasaNow(Date.now());
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [expiraAt]);
 
-    if (!token) {
-      setError("Tautan reset tidak ditemukan. Silakan minta tautan baru.");
-      setTokenValid(false);
-      return undefined;
+  const waktuTersisa =
+    expiraAt !== null && Number.isFinite(expiraAt)
+      ? Math.ceil((expiraAt - (masaNow || Date.now())) / 1000)
+      : null;
+
+  const kanalLabel =
+    deteksiIdentifier(tujuan) === "whatsapp" ? "WhatsApp" : "Email";
+
+  const aturExpiraAt = (nilai) => {
+    const ts = Date.parse(nilai ?? "");
+    setExpiraAt(Number.isFinite(ts) ? ts : null);
+  };
+
+  const resetOtp = () => {
+    setOtpDigits(["", "", "", "", "", ""]);
+    setTimeout(() => inputRefs.current[0]?.focus(), 50);
+  };
+
+  const isiDigitMulai = (teks, index) => {
+    const digits = teks.replace(/\D/g, "").slice(0, 6 - index);
+    if (!digits) return;
+    const updated = [...otpDigits];
+    digits.split("").forEach((d, i) => {
+      updated[index + i] = d;
+    });
+    setOtpDigits(updated);
+    const fokusIndex = Math.min(index + digits.length, 5);
+    inputRefs.current[fokusIndex]?.focus();
+  };
+
+  const handleOtpChange = (val, index) => {
+    const bersih = val.replace(/\D/g, "");
+    if (bersih.length > 1) {
+      isiDigitMulai(bersih, index);
+      return;
     }
+    const digit = bersih.slice(-1);
+    const updated = [...otpDigits];
+    updated[index] = digit;
+    setOtpDigits(updated);
 
-    let aktif = true;
-    setMemuatToken(true);
-    setError("");
+    if (digit && index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
 
-    api
-      .get(`/auth/reset-password/${encodeURIComponent(token)}`)
-      .then((res) => {
-        if (!aktif) return;
-        setTujuan(res.data.email || "");
-        setTokenValid(true);
-      })
-      .catch((err) => {
-        if (!aktif) return;
-        setError(
-          getErrorMessage(err, "Tautan reset tidak valid atau sudah kedaluwarsa.")
-        );
-        setTokenValid(false);
-      })
-      .finally(() => {
-        if (aktif) setMemuatToken(false);
-      });
+  const handleOtpPaste = (e, index) => {
+    e.preventDefault();
+    isiDigitMulai(e.clipboardData.getData("text"), index);
+  };
 
-    return () => {
-      aktif = false;
-    };
-  }, [langkahAwal, token]);
+  const handleOtpKeyDown = (e, index) => {
+    if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
 
   const handleKirim = async (e) => {
     e.preventDefault();
     setError("");
-    setPesanUlang("");
+    setSuccessMsg("");
 
     const kunci = identifier.trim();
     if (!kunci) {
@@ -134,26 +161,41 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
 
     setLoading(true);
     try {
-      await api.post("/auth/forgot-password", { identifier: kunci });
+      const res = await api.post("/auth/forgot-password", { identifier: kunci });
+      if (!res.data?.otp_expiry) {
+        setError("Email atau nomor WhatsApp tidak terdaftar.");
+        return;
+      }
       setTujuan(kunci);
-      setLangkah(LANGKAH.TERKIRIM);
+      aturExpiraAt(res.data?.otp_expiry);
+      resetOtp();
+      setLangkah(LANGKAH.OTP);
     } catch (err) {
-      setError(getErrorMessage(err, "Gagal mengirim tautan reset."));
+      setError(getErrorMessage(err, "Gagal mengirim kode verifikasi."));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerifikasiOtp = (e) => {
+    e.preventDefault();
+    setError("");
+    const kode = otpDigits.join("");
+    if (kode.length !== 6) {
+      setError("Masukkan 6 digit kode verifikasi dengan lengkap.");
+      return;
+    }
+    setOtpFinal(kode);
+    setLangkah(LANGKAH.SANDI);
   };
 
   const handleSimpan = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!token) {
-      setError("Tautan reset tidak ditemukan. Silakan minta tautan baru.");
-      return;
-    }
-    if (!tokenValid) {
-      setError("Tautan reset tidak valid atau sudah kedaluwarsa.");
+    if (!otpFinal) {
+      setError("Kode verifikasi tidak ditemukan. Silakan masukkan ulang kode.");
+      setLangkah(LANGKAH.OTP);
       return;
     }
     if (sandiBaru.length < 8) {
@@ -167,7 +209,15 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
 
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { token, password: sandiBaru });
+      await api.post("/auth/reset-password", {
+        identifier: tujuan,
+        otp: otpFinal,
+        password: sandiBaru,
+      });
+      setOtpDigits(["", "", "", "", "", ""]);
+      setOtpFinal("");
+      setSandiBaru("");
+      setKonfirmasi("");
       setLangkah(LANGKAH.SELESAI);
     } catch (err) {
       setError(getErrorMessage(err, "Gagal memperbarui kata sandi."));
@@ -178,15 +228,17 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
 
   const kirimUlang = async () => {
     setError("");
-    setPesanUlang("");
+    setSuccessMsg("");
     setLoading(true);
     try {
-      await api.post("/auth/forgot-password", {
+      const res = await api.post("/auth/forgot-password", {
         identifier: tujuan || identifier,
       });
-      setPesanUlang("Tautan reset telah dikirim ulang.");
+      aturExpiraAt(res.data?.otp_expiry);
+      resetOtp();
+      setSuccessMsg("Kode verifikasi baru telah dikirim ulang.");
     } catch (err) {
-      setError(getErrorMessage(err, "Gagal mengirim ulang tautan reset."));
+      setError(getErrorMessage(err, "Gagal mengirim ulang kode."));
     } finally {
       setLoading(false);
     }
@@ -218,17 +270,22 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
           {/* ---------------- Langkah 1: masukkan email / nomor WA ---------------- */}
           {langkah === LANGKAH.EMAIL && (
             <>
-              <IkonHeader>
-                <IconKey className="h-6 w-6" />
-              </IkonHeader>
-
-              <h1 className="mt-6 text-[#0F172B] text-2xl sm:text-[32px] font-bold leading-tight sm:leading-10">
-                Lupa kata sandi?
-              </h1>
-              <p className="mt-2 text-[#45556C] text-sm sm:text-base leading-6">
-                Masukkan email atau nomor WhatsApp yang terdaftar. Kami akan
-                mengirim tautan untuk membuat kata sandi baru.
-              </p>
+              <div className="flex items-start gap-3">
+                <TombolBackIkon
+                  label="Kembali ke halaman login"
+                  onClick={() => navigate("/login")}
+                />
+                <div>
+                  <h1 className="text-[#0F172B] text-2xl sm:text-[32px] font-bold leading-tight sm:leading-10">
+                    Lupa Kata Sandi?
+                  </h1>
+                  <p className="mt-2 text-[#45556C] text-sm sm:text-base leading-6">
+                    Masukkan email atau nomor WhatsApp yang terdaftar. Kami
+                    akan mengirim kode verifikasi 6 digit untuk membuat kata
+                    sandi baru.
+                  </p>
+                </div>
+              </div>
 
               <form onSubmit={handleKirim} className="mt-6 space-y-5">
                 <PesanError pesan={error} />
@@ -252,108 +309,127 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
-                >
-                  {loading ? "Mengirim…" : "Kirim Tautan Reset"}
+                <button type="submit" disabled={loading} className={KELAS_TOMBOL}>
+                  {loading ? "Mengirim..." : "Kirim Kode Verifikasi"}
                 </button>
               </form>
-
-              <div className="mt-6 border-t border-slate-100 pt-2">
-                <TombolKembali />
-              </div>
             </>
           )}
 
-          {/* ---------------- Langkah 2: tautan terkirim ---------------- */}
-          {langkah === LANGKAH.TERKIRIM && (
-            <>
-              <div className="flex justify-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                  <IconCheckCircle className="h-8 w-8" />
+          {/* ---------------- Langkah 2: masukkan kode OTP ---------------- */}
+          {langkah === LANGKAH.OTP && (
+            <form onSubmit={handleVerifikasiOtp} className="space-y-6">
+              <div className="flex items-start gap-3">
+                <TombolBackIkon
+                  label="Kembali ke input email atau nomor WhatsApp"
+                  onClick={() => {
+                    setLangkah(LANGKAH.EMAIL);
+                    setError("");
+                    setSuccessMsg("");
+                    resetOtp();
+                  }}
+                />
+                <div>
+                  <h1 className="text-[#0F172B] text-2xl font-bold leading-tight">
+                    Masukkan Kode Verifikasi
+                  </h1>
+                  <p className="mt-2 text-[#45556C] text-sm leading-6">
+                    Kode 6 digit telah dikirim via {kanalLabel}
+                    {tujuan ? (
+                      <>
+                        {" "}
+                        ke{" "}
+                        <span className="font-semibold break-words text-[#0F172B]">
+                          {tujuan}
+                        </span>
+                      </>
+                    ) : null}
+                    .
+                  </p>
                 </div>
               </div>
 
-              <h1 className="mt-6 text-center text-[#0F172B] text-2xl font-bold leading-8">
-                Periksa email Anda
-              </h1>
-              <p className="mt-3 text-center text-[#45556C] text-sm sm:text-base leading-[26px]">
-                Jika akun terdaftar, tautan reset telah dikirim ke email
-                terdaftar
-                {tujuan ? (
-                  <>
-                    {" "}
-                    untuk akun{" "}
-                    <span className="font-semibold break-words text-[#1E3A5F]">
-                      {tujuan}
-                    </span>
-                  </>
-                ) : null}
-                . Tautan berlaku selama 30 menit.
-              </p>
-
-              {pesanUlang && (
-                <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-center text-sm text-emerald-700">
-                  {pesanUlang}
-                </p>
+              {successMsg && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700"
+                >
+                  {successMsg}
+                </div>
               )}
 
-              <div className="mt-8 space-y-3">
-                <p className="text-center text-sm text-[#45556C]">
-                  Buka tautan yang dikirim ke email untuk membuat kata sandi
-                  baru.
-                </p>
-                <button
-                  type="button"
-                  onClick={kirimUlang}
-                  disabled={loading}
-                  className="w-full min-h-[44px] text-sm font-semibold text-[#284870] hover:underline disabled:opacity-60"
-                >
-                  {loading ? "Mengirim ulang…" : "Kirim ulang tautan"}
-                </button>
+              <PesanError pesan={error} />
+
+              {/* 6 Input terpisah per digit */}
+              <div className="flex justify-between gap-2">
+                {otpDigits.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(el) => (inputRefs.current[index] = el)}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={1}
+                    value={digit}
+                    onChange={(e) => handleOtpChange(e.target.value, index)}
+                    onPaste={(e) => handleOtpPaste(e, index)}
+                    onKeyDown={(e) => handleOtpKeyDown(e, index)}
+                    className="w-12 h-14 text-center text-2xl font-bold rounded-lg border border-slate-200 bg-white text-[#0F172B] outline-none focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/15 transition"
+                  />
+                ))}
               </div>
 
-              <div className="mt-4 border-t border-slate-100 pt-2">
-                <TombolKembali />
-              </div>
-            </>
+              {/* Countdown hitung mundur */}
+              {Number.isFinite(expiraAt) && waktuTersisa <= 0 && (
+                <div className="text-center pt-2 text-sm text-[#62748E]">
+                  Kode sudah kedaluwarsa. Anda dapat meminta ulang kode.
+                </div>
+              )}
+
+              {Number.isFinite(expiraAt) && (
+                <div className="flex items-center justify-center gap-2 pt-2 text-center text-sm text-[#62748E]">
+                  <span>Tidak menerima kode?</span>
+                  {waktuTersisa > 240 ? (
+                    <span>tunggu {waktuTersisa - 240} detik</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={kirimUlang}
+                      disabled={loading}
+                      className="text-sm font-semibold text-[#1E3A5F] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      Kirim Ulang
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button type="submit" disabled={loading} className={KELAS_TOMBOL}>
+                Verifikasi
+              </button>
+            </form>
           )}
 
           {/* ---------------- Langkah 3: buat kata sandi baru ---------------- */}
           {langkah === LANGKAH.SANDI && (
             <>
-              <IkonHeader>
-                <IconLock className="h-6 w-6" />
-              </IkonHeader>
-
-              <h1 className="mt-6 text-[#0F172B] text-2xl sm:text-[32px] font-bold leading-tight sm:leading-10">
-                Buat kata sandi baru
-              </h1>
-              <p className="mt-2 text-[#45556C] text-sm sm:text-base leading-6">
-                {tujuan ? `Untuk akun ${tujuan}. ` : ""}
-                Gunakan kata sandi yang kuat dan belum pernah dipakai.
-              </p>
-
-              {memuatToken && (
-                <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-[#45556C]">
-                  Memeriksa tautan reset…
-                </p>
-              )}
-
-              {!memuatToken && tokenValid === false && (
-                <p className="mt-4 text-sm text-[#45556C]">
-                  Tautan tidak valid atau sudah kedaluwarsa.{" "}
-                  <Link
-                    to="/lupa-password"
-                    className="font-semibold text-[#1E3A5F] hover:underline"
-                  >
-                    Minta tautan baru
-                  </Link>
-                  .
-                </p>
-              )}
+              <div className="flex items-start gap-3">
+                <TombolBackIkon
+                  label="Kembali ke kode verifikasi"
+                  onClick={() => {
+                    setLangkah(LANGKAH.OTP);
+                    setError("");
+                  }}
+                />
+                <div>
+                  <h1 className="text-[#0F172B] text-2xl sm:text-[32px] font-bold leading-tight sm:leading-10">
+                    Buat Kata Sandi Baru
+                  </h1>
+                  <p className="mt-2 text-[#45556C] text-sm sm:text-base leading-6">
+                    {tujuan ? `Untuk akun ${tujuan}. ` : ""}
+                    Gunakan kata sandi yang kuat dan belum pernah dipakai.
+                  </p>
+                </div>
+              </div>
 
               <form onSubmit={handleSimpan} className="mt-6 space-y-5">
                 <PesanError pesan={error} />
@@ -430,18 +506,10 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={loading || memuatToken || tokenValid !== true}
-                  className="w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] disabled:opacity-60 disabled:cursor-not-allowed transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
-                >
-                  {loading ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
+                <button type="submit" disabled={loading} className={KELAS_TOMBOL}>
+                  {loading ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
                 </button>
               </form>
-
-              <div className="mt-6 border-t border-slate-100 pt-2">
-                <TombolKembali />
-              </div>
             </>
           )}
 
@@ -464,7 +532,7 @@ export default function LupaPassword({ langkahAwal = LANGKAH.EMAIL, identifierAw
               <button
                 type="button"
                 onClick={() => navigate("/login", { replace: true })}
-                className="mt-8 w-full h-12 px-6 flex justify-center items-center rounded-lg bg-[#1E3A5F] hover:bg-[#172E4B] transition-colors shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] text-white text-base font-semibold"
+                className={`${KELAS_TOMBOL} mt-8`}
               >
                 Masuk
               </button>

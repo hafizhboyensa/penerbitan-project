@@ -107,12 +107,3 @@ export const kirimWhatsAppFonnte = async ({ target, message }) => {
     throw new Error(`Gagal mengirim WhatsApp: ${error.message}`);
   }
 };
-
-export const kirimEmailResetPassword = async ({ email, nama, token }) => {
-  const url = `${env.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  return kirimEmail({
-    to: email,
-    subject: `Reset kata sandi akun ${nama}`,
-    text: `Halo ${nama},\n\nKami menerima permintaan reset kata sandi.\nBuka tautan berikut (berlaku 30 menit):\n${url}\n\nAbaikan email ini jika Anda tidak meminta reset.`,
-  });
-};

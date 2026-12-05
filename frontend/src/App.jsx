@@ -172,17 +172,6 @@ const App = () => {
           path="/lupa-password"
           element={user ? <Navigate to={getHomePath(user.role)} replace /> : <LupaPassword />}
         />
-        <Route
-          path="/reset-password"
-          element={
-            user ? (
-              <Navigate to={getHomePath(user.role)} replace />
-            ) : (
-              <LupaPassword langkahAwal="sandi" />
-            )
-          }
-        />
-
         {/* Panel admin & super admin */}
         <Route
           path="/panel"
