@@ -7,6 +7,8 @@
 ALTER TABLE pengguna
   ADD COLUMN IF NOT EXISTS institusi character varying(255),
   ADD COLUMN IF NOT EXISTS aktif boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS otp_code character varying(10),
+  ADD COLUMN IF NOT EXISTS otp_expiry timestamp without time zone,
   ADD COLUMN IF NOT EXISTS updated_at timestamp without time zone DEFAULT now();
 
 -- Layanan penerbitan ----------------------------------------

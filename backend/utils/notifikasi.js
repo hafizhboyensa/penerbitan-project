@@ -1,3 +1,4 @@
+import nodemailer from "nodemailer";
 import env from "../config/env.js";
 
 const KANAL_VALID = ["sistem", "email"];
@@ -21,11 +22,22 @@ export const buatNotifikasi = async (
 };
 
 /**
- * Mode console dipakai selama development. Saat EMAIL_MODE=smtp,
- * fungsi ini nanti bisa diganti dengan nodemailer tanpa mengubah pemanggil.
+ * Mengirim email menggunakan Nodemailer jika SMTP dikonfigurasi,
+ * atau console log jika EMAIL_MODE=console.
  */
 export const kirimEmail = async ({ to, subject, text }) => {
-  if (env.emailMode === "console") {
+  // Host contoh (smtp.example.com) atau host kosong tidak mungkin dihubungi.
+  const smtpSiap =
+    env.emailMode === "smtp" &&
+    Boolean(env.smtp.host) &&
+    !env.smtp.host.includes("example.com");
+
+  if (!smtpSiap) {
+    if (env.isProduction) {
+      throw new Error(
+        "SMTP belum dikonfigurasi dengan benar. Periksa SMTP_HOST, SMTP_USER, dan SMTP_PASS."
+      );
+    }
     console.log("\n=== EMAIL (console) ===");
     console.log(`To      : ${to}`);
     console.log(`Subject : ${subject}`);
@@ -34,8 +46,66 @@ export const kirimEmail = async ({ to, subject, text }) => {
     return { mode: "console" };
   }
 
-  console.warn(`EMAIL_MODE=${env.emailMode} belum didukung. Email ke ${to} tidak dikirim.`);
-  return { mode: env.emailMode, skipped: true };
+  try {
+    const transporter = nodemailer.createTransport({
+      host: env.smtp.host,
+      port: env.smtp.port,
+      secure: env.smtp.port === 465,
+      auth: {
+        user: env.smtp.user,
+        pass: env.smtp.pass,
+      },
+    });
+
+    await transporter.sendMail({
+      from: env.smtp.from,
+      to,
+      subject,
+      text,
+    });
+    return { mode: "smtp", success: true };
+  } catch (error) {
+    console.error("Gagal mengirim email via SMTP:", error);
+    throw new Error(`Gagal mengirim email: ${error.message}`);
+  }
+};
+
+/**
+ * Mengirim pesan WhatsApp menggunakan API Fonnte.
+ */
+export const kirimWhatsAppFonnte = async ({ target, message }) => {
+  const token = env.fonnteToken;
+  if (!token) {
+    console.log("\n=== WHATSAPP FONNTE (simulation) ===");
+    console.log(`Target  : ${target}`);
+    console.log(`Message : ${message}`);
+    console.log("=== END WHATSAPP ===\n");
+    return { mode: "simulation", success: true };
+  }
+
+  try {
+    const response = await fetch("https://api.fonnte.com/send", {
+      method: "POST",
+      headers: {
+        Authorization: token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        target,
+        message,
+        countryCode: "62",
+      }),
+    });
+
+    const data = await response.json();
+    if (!data.status) {
+      throw new Error(data.reason || "Gagal mengirim WhatsApp via Fonnte");
+    }
+    return { mode: "fonnte", success: true, data };
+  } catch (error) {
+    console.error("Gagal mengirim WhatsApp via Fonnte:", error);
+    throw new Error(`Gagal mengirim WhatsApp: ${error.message}`);
+  }
 };
 
 export const kirimEmailResetPassword = async ({ email, nama, token }) => {

@@ -28,8 +28,18 @@ export const AuthProvider = ({ children }) => {
 
   const register = useCallback(async (payload) => {
     const res = await api.post("/auth/register", payload);
+    return res.data;
+  }, []);
+
+  const verifyOtp = useCallback(async (email, otp) => {
+    const res = await api.post("/auth/verify-otp", { email, otp });
     setUser(res.data.user);
     return res.data.user;
+  }, []);
+
+  const resendOtp = useCallback(async (email, kanal_verifikasi) => {
+    const res = await api.post("/auth/resend-otp", { email, kanal_verifikasi });
+    return res.data;
   }, []);
 
   const logout = useCallback(async () => {
@@ -67,11 +77,13 @@ export const AuthProvider = ({ children }) => {
       login,
       loginWithGoogle,
       register,
+      verifyOtp,
+      resendOtp,
       logout,
       updateProfile,
       changePassword,
     }),
-    [user, loading, login, loginWithGoogle, register, logout, updateProfile, changePassword]
+    [user, loading, login, loginWithGoogle, register, verifyOtp, resendOtp, logout, updateProfile, changePassword]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

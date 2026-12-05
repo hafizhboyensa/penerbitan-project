@@ -41,6 +41,14 @@ export const env = {
     logoMb: keAngka(process.env.MAX_LOGO_MB, 2),
   },
   emailMode: process.env.EMAIL_MODE || "console",
+  smtp: {
+    host: process.env.SMTP_HOST || "",
+    port: keAngka(process.env.SMTP_PORT, 587),
+    user: process.env.SMTP_USER || "",
+    pass: process.env.SMTP_PASS || "",
+    from: process.env.SMTP_FROM || "noreply@penerbitan.com",
+  },
+  fonnteToken: process.env.FONNTE_TOKEN || "",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   seed: {
     nama: process.env.SEED_SUPER_ADMIN_NAMA || "Super Admin",

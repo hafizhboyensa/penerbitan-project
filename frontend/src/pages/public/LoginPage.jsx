@@ -99,8 +99,14 @@ export default function LoginPage() {
       const user = await login(kataKunci, password);
       navigate(getHomePath(user.role), { replace: true });
     } catch (err) {
+      const dataRes = err?.response?.data;
+      if (dataRes?.perluVerifikasi) {
+        sessionStorage.setItem("reg_email", dataRes.email);
+        navigate(`/verifikasi?email=${encodeURIComponent(dataRes.email)}`);
+        return;
+      }
       setError(
-        err?.response?.data?.message ||
+        dataRes?.message ||
         getErrorMessage(err, "Email/nomor WhatsApp atau kata sandi salah.")
       );
     } finally {

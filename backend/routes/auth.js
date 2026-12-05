@@ -10,7 +10,7 @@ import { authLimiter, resetLimiter } from "../middleware/rateLimit.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { badRequest, conflict, forbidden } from "../utils/AppError.js";
 import { catatLog } from "../utils/audit.js";
-import { kirimEmailResetPassword } from "../utils/notifikasi.js";
+import { kirimEmail, kirimWhatsAppFonnte, kirimEmailResetPassword } from "../utils/notifikasi.js";
 import {
   bentukPencarianNomor,
   normalisasiNomor,
@@ -147,28 +147,162 @@ router.post(
       throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
     }
 
-    if (await emailTerpakai(email)) throw conflict("Email sudah terdaftar");
+    if (await emailTerpakai(email)) {
+      throw conflict("Email sudah terdaftar. Silakan masuk atau lanjutkan verifikasi akun Anda.");
+    }
     if (await nomorTerpakai(nomor)) throw conflict("Nomor WhatsApp sudah terdaftar");
 
     const hash = await bcrypt.hash(password, 12);
     const hasil = await pool.query(
       `INSERT INTO pengguna (nama_lengkap, email, no_kontak, password, role, aktif)
-       VALUES ($1::character varying, $2::character varying, $3::character varying, $4::character varying, 'penulis', true)
+       VALUES ($1::character varying, $2::character varying, $3::character varying, $4::character varying, 'penulis', false)
        RETURNING ${USER_PUBLIK}`,
       [nama, email, nomor, hash]
     );
 
     const user = serializeUser(hasil.rows[0]);
-    setCookieLogin(res, user.id_pengguna);
+
     logAman({
       id_pengguna: user.id_pengguna,
       role: user.role,
       aksi: "Daftar Akun",
       objek: "Akun penulis",
-      detail: "Pendaftaran akun baru",
+      detail: "Akun dibuat, menunggu verifikasi OTP",
     });
 
-    res.status(201).json({ user });
+    // Kode OTP dibuat & dikirim saat pengguna memilih kanal di halaman verifikasi.
+    res.status(201).json({ message: "Akun berhasil dibuat, silakan verifikasi", email });
+  })
+);
+
+// Verifikasi OTP Register ------------------------------------
+router.post(
+  "/verify-otp",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    wajibIsi(req.body, ["email", "otp"]);
+
+    const email = teks(req.body.email).toLowerCase();
+    const otpInput = teks(req.body.otp).replace(/\D/g, "");
+
+    const hasil = await pool.query(
+      `SELECT ${USER_PUBLIK}, password, otp_code, otp_expiry FROM pengguna WHERE lower(email) = lower($1::character varying) LIMIT 1`,
+      [email]
+    );
+
+    if (hasil.rows.length === 0) {
+      throw badRequest("Pengguna tidak ditemukan");
+    }
+
+    const userData = hasil.rows[0];
+    if (userData.aktif) {
+      throw badRequest("Akun sudah aktif, silakan masuk");
+    }
+
+    if (!userData.otp_code || String(userData.otp_code).trim() !== otpInput) {
+      throw badRequest("Kode verifikasi salah");
+    }
+
+    if (userData.otp_expiry && new Date() > new Date(userData.otp_expiry)) {
+      throw badRequest("Kode verifikasi sudah kedaluwarsa. Silakan kirim ulang.");
+    }
+
+    // Aktifkan akun dan hapus OTP
+    const updateRes = await pool.query(
+      `UPDATE pengguna
+       SET aktif = true, otp_code = NULL, otp_expiry = NULL, updated_at = now()
+       WHERE id_pengguna = $1::integer
+       RETURNING ${USER_PUBLIK}`,
+      [userData.id_pengguna]
+    );
+
+    const user = serializeUser(updateRes.rows[0]);
+    setCookieLogin(res, user.id_pengguna);
+
+    logAman({
+      id_pengguna: user.id_pengguna,
+      role: user.role,
+      aksi: "Verifikasi OTP Berhasil",
+      objek: "Akun penulis",
+      detail: "Akun berhasil diaktifkan",
+    });
+
+    res.json({ message: "Akun berhasil diverifikasi dan aktif", user });
+  })
+);
+
+// Kirim Ulang OTP Register -----------------------------------
+router.post(
+  "/resend-otp",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    wajibIsi(req.body, ["email", "kanal_verifikasi"]);
+
+    const email = teks(req.body.email).toLowerCase();
+    const kanal = teks(req.body.kanal_verifikasi).toLowerCase();
+
+    if (!["email", "whatsapp"].includes(kanal)) {
+      throw badRequest("Kanal verifikasi harus email atau whatsapp");
+    }
+
+    const hasil = await pool.query(
+      `SELECT id_pengguna, nama_lengkap, no_kontak, aktif, otp_code, otp_expiry FROM pengguna WHERE lower(email) = lower($1::character varying) LIMIT 1`,
+      [email]
+    );
+
+    if (hasil.rows.length === 0) {
+      throw badRequest("Pengguna tidak ditemukan");
+    }
+
+    const userData = hasil.rows[0];
+    if (userData.aktif) {
+      throw badRequest("Akun sudah aktif");
+    }
+
+    // Cooldown 1 menit sejak kode terakhir dikirim (otp_expiry - 5 menit + 1 menit)
+    if (userData.otp_code && userData.otp_expiry) {
+      const issueAt = new Date(userData.otp_expiry.getTime() - 5 * 60 * 1000);
+      const batasTunggu = issueAt.getTime() + 60 * 1000;
+      const sekarang = Date.now();
+      if (sekarang < batasTunggu) {
+        const sisaDetik = Math.ceil((batasTunggu - sekarang) / 1000);
+        throw badRequest(`Harus tunggu ${sisaDetik} detik sebelum meminta kode ulang.`);
+      }
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 menit
+
+    const pesanOtp = `Halo ${userData.nama_lengkap},\n\nKode verifikasi akun Literasi Langsung Terbit Anda adalah: *${otp}*.\n\nBerlaku selama 5 menit. Jangan berikan kode ini kepada siapa pun.`;
+
+    // Kirim lebih dulu agar kode lama tetap valid bila pengiriman gagal.
+    if (kanal === "email") {
+      await kirimEmail({
+        to: email,
+        subject: "Kode Verifikasi Akun",
+        text: pesanOtp,
+      });
+    } else {
+      await kirimWhatsAppFonnte({
+        target: userData.no_kontak,
+        message: pesanOtp,
+      });
+    }
+
+    await pool.query(
+      `UPDATE pengguna SET otp_code = $1::character varying, otp_expiry = $2::timestamp without time zone, updated_at = now() WHERE id_pengguna = $3::integer`,
+      [otp, expiry, userData.id_pengguna]
+    );
+
+    logAman({
+      id_pengguna: userData.id_pengguna,
+      role: "penulis",
+      aksi: "Kirim Ulang OTP",
+      objek: "Akun penulis",
+      detail: `Kode OTP dikirim via ${kanal}`,
+    });
+
+    res.json({ message: "Kode verifikasi baru telah dikirim", kanal, otp_expiry: expiry.toISOString() });
   })
 );
 
@@ -193,7 +327,13 @@ router.post(
 
     const cocok = await bcrypt.compare(password, userData.password);
     if (!cocok) throw badRequest("Email/nomor WhatsApp atau kata sandi salah");
-    if (!userData.aktif) throw forbidden("Akun Anda sedang tidak aktif");
+    if (!userData.aktif) {
+      return res.status(403).json({
+        message: "Akun belum diverifikasi. Silakan lakukan verifikasi OTP.",
+        perluVerifikasi: true,
+        email: userData.email,
+      });
+    }
 
     const user = serializeUser(userData);
     setCookieLogin(res, user.id_pengguna);

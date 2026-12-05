@@ -22,6 +22,7 @@ import {
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegisterPage from "./pages/public/RegisterPage";
+import VerifikasiPage from "./pages/public/VerifikasiPage";
 import LupaPassword from "./pages/public/LupaPassword";
 import NotFound from "./components/NotFound";
 
@@ -162,6 +163,10 @@ const App = () => {
         <Route
           path="/register"
           element={user ? <Navigate to={getHomePath(user.role)} replace /> : <RegisterPage />}
+        />
+        <Route
+          path="/verifikasi"
+          element={user ? <Navigate to={getHomePath(user.role)} replace /> : <VerifikasiPage />}
         />
         <Route
           path="/lupa-password"
