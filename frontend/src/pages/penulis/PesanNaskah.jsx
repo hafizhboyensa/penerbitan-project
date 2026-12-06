@@ -3,56 +3,39 @@ import { Link } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import {
-  IconAlert,
   IconCheckCircle,
   IconChevronRight,
+  IconCopy,
   IconFile,
-  IconFileText,
+  IconPlus,
+  IconTrash,
   IconUpload,
   IconWallet,
 } from "../../components/icons";
 import { useAuth } from "../../context/AuthContext";
+import PaketCardBersama from "../../components/PaketCard";
 import api, { getErrorMessage } from "../../lib/api";
 import { formatRupiah as rupiah } from "../../lib/format";
 
 const LANGKAH = ["Pilih Paket", "Data Naskah", "Unggah Berkas", "Pembayaran", "Tinjau & Kirim"];
 
-const AKSEN_PAKET = [
-  "bg-amber-500",
-  "bg-sky-600",
-  "bg-emerald-600",
-  "bg-fuchsia-600",
-  "bg-cyan-600",
-  "bg-navy-700",
-];
-
 const ukuranBerkas = (file) =>
   file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : "";
 
-const kePaketUI = (layanan, index) => ({
+const kePaketUI = (layanan) => ({
   id: layanan.id_layanan,
-  label: `Paket ${index + 1}`,
   nama: layanan.nama_layanan,
   harga:
     layanan.satuan === "bab"
       ? `${rupiah(layanan.biaya)} / bab`
       : rupiah(layanan.biaya),
   hargaAngka: layanan.biaya,
-  biayaPertama: layanan.biaya_pertama,
-  catatan:
-    layanan.satuan === "bab" && layanan.biaya_pertama
-      ? `${rupiah(layanan.biaya)} / bab · bab pertama ${rupiah(layanan.biaya_pertama)}`
-      : layanan.termasuk_haki
-        ? "Sudah termasuk HAKI & ISBN"
-        : "Sudah termasuk ISBN",
-  deskripsi: layanan.deskripsi,
-  penulis: layanan.maks_penulis
-    ? `Maks. ${layanan.maks_penulis} penulis`
-    : "1 penulis per bab",
+  deskripsi: layanan.deskripsi ?? "",
+  ketentuan: layanan.ketentuan ?? "",
+  benefit: layanan.benefit ?? "",
+  bestseller: Boolean(layanan.bestseller),
   maksPenulis: layanan.maks_penulis,
-  haki: layanan.termasuk_haki,
   perBab: layanan.satuan === "bab",
-  aksen: AKSEN_PAKET[index % AKSEN_PAKET.length],
 });
 
 const Stepper = ({ aktif }) => (
@@ -69,7 +52,7 @@ const Stepper = ({ aktif }) => (
               ini
                 ? "bg-amber-400 text-navy-900"
                 : lewat
-                  ? "bg-emerald-500 text-white"
+                  ? "bg-navy-700 text-white"
                   : "bg-slate-100 text-slate-400"
             }`}
           >
@@ -84,64 +67,13 @@ const Stepper = ({ aktif }) => (
           </span>
           {nomor < LANGKAH.length && (
             <span
-              className={`hidden h-px flex-1 sm:block ${lewat ? "bg-emerald-300" : "bg-line"}`}
+              className={`hidden h-px flex-1 sm:block ${lewat ? "bg-navy-700" : "bg-line"}`}
             />
           )}
         </li>
       );
     })}
   </ol>
-);
-
-const PaketCard = ({ paket, aktif, onPilih }) => (
-  <button
-    type="button"
-    onClick={onPilih}
-    aria-pressed={aktif}
-    className={`relative overflow-hidden rounded-xl border bg-white p-4 text-left transition-all ${
-      aktif
-        ? "border-amber-400 ring-2 ring-amber-300"
-        : "border-line hover:border-slate-300 hover:shadow-card"
-    }`}
-  >
-    <span className={`absolute inset-x-0 top-0 h-1 ${paket.aksen}`} />
-
-    <div className="flex items-start justify-between gap-2">
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-light">
-          {paket.label}
-        </p>
-        <p className="mt-0.5 text-base font-bold leading-6 text-ink">{paket.nama}</p>
-      </div>
-      <span
-        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-          aktif ? "border-amber-500 bg-amber-500" : "border-slate-300"
-        }`}
-      >
-        {aktif && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-      </span>
-    </div>
-
-    <p className="mt-2 text-lg font-bold text-navy-700">{paket.harga}</p>
-    <p className="text-xs text-muted-light">{paket.catatan}</p>
-    <p className="mt-2 min-h-[40px] text-xs leading-5 text-muted">{paket.deskripsi}</p>
-
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-        {paket.penulis}
-      </span>
-      {paket.haki && (
-        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-          Termasuk HAKI
-        </span>
-      )}
-      {paket.badge && (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-          {paket.badge}
-        </span>
-      )}
-    </div>
-  </button>
 );
 
 const RingkasanBaris = ({ label, value }) => (
@@ -170,15 +102,13 @@ const PesanNaskah = () => {
     nama: user?.nama_lengkap ?? "",
     institusi: user?.institusi ?? "",
     judul: "",
-    jumlahPenulis: "1",
     jumlahBab: "1",
-    turnitin: false,
-    template: false,
-    haki: false,
     catatan: "",
     bankAsal: "",
     namaPengirim: user?.nama_lengkap ?? "",
   });
+  const [penulisTambahan, setPenulisTambahan] = useState([]);
+  const [tersalin, setTersalin] = useState(false);
 
   useEffect(() => {
     let aktif = true;
@@ -207,12 +137,58 @@ const PesanNaskah = () => {
   const paket = paketList.find((p) => p.id === paketId) ?? null;
   const total = paket
     ? paket.perBab
-      ? (paket.biayaPertama ?? paket.hargaAngka) +
-        (Math.max(1, Number(form.jumlahBab || 1)) - 1) * paket.hargaAngka
+      ? paket.hargaAngka * Math.max(1, Number(form.jumlahBab || 1))
       : paket.hargaAngka
     : 0;
 
+  const maksPenulisPaket = paket?.maksPenulis ?? 1;
+  const bisaTambahPenulis =
+    maksPenulisPaket > 1 && penulisTambahan.length < maksPenulisPaket - 1;
+  const daftarPenulisTinjau = [
+    { nama: form.nama, institusi: form.institusi },
+    ...penulisTambahan.map((p) => ({
+      nama: p.nama.trim(),
+      institusi: p.institusi.trim(),
+    })),
+  ];
+
+  // Ganti paket ke maks penulis lebih kecil: potong penulis tambahan.
+  useEffect(() => {
+    const maksTambahan = Math.max(0, (paket?.maksPenulis ?? 1) - 1);
+    setPenulisTambahan((prev) => prev.slice(0, maksTambahan));
+  }, [paket]);
+
   const ubah = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const tambahPenulis = () => {
+    if (!bisaTambahPenulis) return;
+    setPenulisTambahan((prev) => [...prev, { nama: "", institusi: "" }]);
+  };
+
+  const hapusPenulisTambahan = (indeks) =>
+    setPenulisTambahan((prev) => prev.filter((_, i) => i !== indeks));
+
+  const ubahPenulisTambahan = (indeks, field, value) =>
+    setPenulisTambahan((prev) =>
+      prev.map((p, i) => (i === indeks ? { ...p, [field]: value } : p))
+    );
+
+  const salinRekening = async () => {
+    const nomor = String(pengaturan.rekening ?? "").trim();
+    if (!nomor || nomor === "Hubungi admin") return;
+    try {
+      await navigator.clipboard.writeText(nomor);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = nomor;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setTersalin(true);
+    window.setTimeout(() => setTersalin(false), 2000);
+  };
 
   const pilihBerkas = (jenis, file) =>
     setBerkas((prev) => ({ ...prev, [jenis]: file ?? null }));
@@ -233,7 +209,16 @@ const PesanNaskah = () => {
 
     if (langkah === 2) {
       if (!form.judul.trim()) return setError("Judul naskah wajib diisi.");
-      if (!form.institusi.trim()) return setError("Institusi asal wajib diisi.");
+      if (!form.institusi.trim())
+        return setError("Institusi belum diisi. Lengkapi melalui Profil Saya terlebih dahulu.");
+      for (let i = 0; i < penulisTambahan.length; i += 1) {
+        if (!penulisTambahan[i].nama.trim())
+          return setError(`Nama penulis ke-${i + 2} wajib diisi.`);
+        if (!penulisTambahan[i].institusi.trim())
+          return setError(`Institusi penulis ke-${i + 2} wajib diisi.`);
+      }
+      if (penulisTambahan.length + 1 > maksPenulisPaket)
+        return setError(`Paket ini maksimal ${maksPenulisPaket} penulis.`);
       setLangkah(3);
       return;
     }
@@ -254,23 +239,19 @@ const PesanNaskah = () => {
     setError("");
     if (mengirim) return;
 
-    // Validate Paket Hemat requirements at final step
-    if (paket.nama === "Paket Hemat" && !form.turnitin) {
-      return setError("Centang pernyataan lolos Turnitin untuk Paket Hemat.");
-    }
-    if (paket.nama === "Paket Hemat" && !form.template) {
-      return setError("Centang pernyataan penggunaan template penerbit.");
-    }
-
     const data = new FormData();
     data.append("id_layanan", String(paket.id));
     data.append("judul", form.judul.trim());
-    data.append("institusi_asal", form.institusi.trim());
-    data.append("jumlah_penulis", String(form.jumlahPenulis));
+    data.append(
+      "penulis_tambahan",
+      JSON.stringify(
+        penulisTambahan.map((p) => ({
+          nama: p.nama.trim(),
+          institusi: p.institusi.trim(),
+        }))
+      )
+    );
     data.append("jumlah_bab", String(form.jumlahBab));
-    data.append("turnitin_lolos", String(form.turnitin));
-    data.append("template_penerbit", String(form.template));
-    data.append("opsi_haki", String(form.haki));
     data.append("catatan_penulis", form.catatan);
     data.append("bank_asal", form.bankAsal);
     data.append("nama_pengirim", form.namaPengirim);
@@ -294,14 +275,11 @@ const PesanNaskah = () => {
   const pesanLagi = () => {
     setSelesai(null);
     setPaketId(null);
+    setPenulisTambahan([]);
     setForm((prev) => ({
       ...prev,
       judul: "",
-      jumlahPenulis: "1",
       jumlahBab: "1",
-      turnitin: false,
-      template: false,
-      haki: false,
       catatan: "",
       bankAsal: "",
     }));
@@ -358,7 +336,11 @@ const PesanNaskah = () => {
             <p className="card-subtitle">Harga sudah termasuk ISBN kecuali disebutkan lain.</p>
           </div>
 
-          <div className="grid gap-3 px-5 py-5 sm:grid-cols-2 sm:px-6 xl:grid-cols-3">
+          <div
+            role="radiogroup"
+            aria-label="Paket penerbitan"
+            className="grid gap-3 px-5 py-5 sm:grid-cols-2 sm:px-6 xl:grid-cols-3"
+          >
             {memuatPaket ? (
               <p className="col-span-full py-6 text-center text-sm text-muted-light">
                 Memuat paket penerbitan…
@@ -370,34 +352,14 @@ const PesanNaskah = () => {
               </p>
             ) : (
               paketList.map((p) => (
-                <PaketCard
+                <PaketCardBersama
                   key={p.id}
                   paket={p}
                   aktif={paketId === p.id}
-                  onPilih={() => {
-                    setPaketId(p.id);
-                    if (p.nama === "Paket Hemat") ubah("jumlahPenulis", "1");
-                    if (p.perBab && !p.haki) ubah("haki", false);
-                  }}
+                  onPilih={() => setPaketId(p.id)}
                 />
               ))
             )}
-          </div>
-
-          <div className="px-5 pb-5 sm:px-6">
-            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-                <IconAlert className="h-4 w-4" />
-                Note Paket
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-900">
-                <li>Harga di atas belum termasuk ongkos kirim buku fisik.</li>
-                <li>Paket Hemat wajib lolos Turnitin maks. 30% dan memakai template penerbit.</li>
-                <li>Buku Kolaborasi dihitung per bab; bab pertama Rp 300.000.</li>
-                <li>Pembayaran DP 50% dapat dilakukan setelah naskah diverifikasi admin.</li>
-                <li>Template penerbit bisa diminta melalui WhatsApp admin di bagian bawah halaman.</li>
-              </ul>
-            </div>
           </div>
 
           {error && (
@@ -428,39 +390,96 @@ const PesanNaskah = () => {
           </div>
 
           <div className="space-y-4 px-5 py-5 sm:px-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="nama-penulis" className="label">
-                  Nama Penulis
-                </label>
-                <input
-                  id="nama-penulis"
-                  className="input bg-slate-50 text-muted"
-                  value={form.nama}
-                  readOnly
-                />
-                <p className="field-hint">
-                  Sesuai profil akun. Ubah melalui menu{" "}
-                  <Link to="/penulis/profil" className="font-semibold text-navy-700 underline">
-                    Profil Saya
-                  </Link>
-                  .
-                </p>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-semibold text-ink">Penulis 1</p>
+                {maksPenulisPaket > 1 && (
+                  <button
+                    type="button"
+                    onClick={tambahPenulis}
+                    disabled={!bisaTambahPenulis}
+                    aria-label="Tambah penulis"
+                    title={
+                      bisaTambahPenulis
+                        ? "Tambah penulis"
+                        : `Maksimal ${maksPenulisPaket} penulis untuk paket ini`
+                    }
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-navy-700 transition hover:border-amber-400 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <IconPlus className="h-4 w-4" />
+                  </button>
+                )}
               </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <span className="label">Nama Penulis</span>
+                  <div className="input flex select-none items-center overflow-hidden bg-slate-50 text-muted">
+                    <span className="truncate">{form.nama || "—"}</span>
+                  </div>
+                </div>
 
-              <div>
-                <label htmlFor="institusi" className="label">
-                  Institusi Asal
-                </label>
-                <input
-                  id="institusi"
-                  className="input"
-                  value={form.institusi}
-                  onChange={(e) => ubah("institusi", e.target.value)}
-                  placeholder="Contoh: Universitas Negeri Yogyakarta"
-                />
+                <div>
+                  <span className="label">Institusi Asal</span>
+                  <div className="input flex select-none items-center overflow-hidden bg-slate-50 text-muted">
+                    <span className="truncate">
+                      {form.institusi || "Belum diisi. Lengkapi melalui Profil Saya"}
+                    </span>
+                  </div>
+                </div>
               </div>
+              <p className="field-hint">
+                Penulis 1 sesuai profil akun. Ubah melalui menu{" "}
+                <Link to="/penulis/profil" className="font-semibold text-navy-700 underline">
+                  Profil Saya
+                </Link>
+                .
+              </p>
             </div>
+
+            {penulisTambahan.map((p, idx) => (
+              <div key={idx} className="space-y-3 rounded-xl border border-line p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-ink">Penulis {idx + 2}</p>
+                  <button
+                    type="button"
+                    onClick={() => hapusPenulisTambahan(idx)}
+                    className="flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                    aria-label={`Hapus penulis ${idx + 2}`}
+                  >
+                    <IconTrash className="h-4 w-4" />
+                    Hapus
+                  </button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={`nama-penulis-${idx + 2}`} className="label">
+                      Nama Penulis
+                    </label>
+                    <input
+                      id={`nama-penulis-${idx + 2}`}
+                      className="input"
+                      value={p.nama}
+                      maxLength={150}
+                      onChange={(e) => ubahPenulisTambahan(idx, "nama", e.target.value)}
+                      placeholder="Nama penulis"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`institusi-penulis-${idx + 2}`} className="label">
+                      Institusi
+                    </label>
+                    <input
+                      id={`institusi-penulis-${idx + 2}`}
+                      className="input"
+                      value={p.institusi}
+                      maxLength={255}
+                      onChange={(e) => ubahPenulisTambahan(idx, "institusi", e.target.value)}
+                      placeholder="Institusi penulis"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
 
             <div>
               <label htmlFor="judul" className="label">
@@ -475,106 +494,23 @@ const PesanNaskah = () => {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            {paket?.perBab && (
               <div>
-                <label htmlFor="jumlah-penulis" className="label">
-                  Jumlah Penulis
+                <label htmlFor="jumlah-bab" className="label">
+                  Jumlah Bab
                 </label>
-                <select
-                  id="jumlah-penulis"
-                  className={`input ${
-                    paket?.nama === "Paket Hemat" ? "bg-slate-50 text-muted" : ""
-                  }`}
-                  value={form.jumlahPenulis}
-                  disabled={paket?.nama === "Paket Hemat"}
-                  onChange={(e) => ubah("jumlahPenulis", e.target.value)}
-                >
-                  {[1, 2, 3].map((jumlah) => (
-                    <option
-                      key={jumlah}
-                      value={String(jumlah)}
-                      disabled={Boolean(
-                        paket?.maksPenulis && jumlah > paket.maksPenulis
-                      )}
-                    >
-                      {jumlah} penulis
-                    </option>
-                  ))}
-                </select>
-                {paket?.nama === "Paket Hemat" && (
-                  <p className="field-hint">Paket Hemat hanya untuk 1 penulis.</p>
-                )}
-              </div>
-
-              {paket?.perBab && (
-                <div>
-                  <label htmlFor="jumlah-bab" className="label">
-                    Jumlah Bab
-                  </label>
-                  <input
-                    id="jumlah-bab"
-                    type="number"
-                    min="1"
-                    max="100"
-                    className="input"
-                    value={form.jumlahBab}
-                    onChange={(e) => ubah("jumlahBab", e.target.value)}
-                  />
-                  <p className="field-hint">
-                    {rupiah(paket.hargaAngka)} per bab, bab pertama{" "}
-                    {rupiah(paket.biayaPertama ?? paket.hargaAngka)}.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {paket?.nama === "Paket Hemat" && (
-              <div className="rounded-xl border border-line bg-slate-50/70 p-4">
-                <p className="text-sm font-semibold text-ink">Ketentuan Paket Hemat</p>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-muted">
-                  <li>Hanya untuk 1 penulis.</li>
-                  <li>Naskah wajib lolos Turnitin maksimal 30%.</li>
-                  <li>Naskah wajib menggunakan template penerbit.</li>
-                </ul>
-                <div className="mt-3 space-y-2">
-                  <label className="flex items-start gap-2 text-sm text-ink">
-                    <input
-                      type="checkbox"
-                      checked={form.turnitin}
-                      onChange={(e) => ubah("turnitin", e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-line text-amber-500"
-                    />
-                    Saya menyatakan naskah sudah lolos Turnitin maks. 30%.
-                  </label>
-                  <label className="flex items-start gap-2 text-sm text-ink">
-                    <input
-                      type="checkbox"
-                      checked={form.template}
-                      onChange={(e) => ubah("template", e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-line text-amber-500"
-                    />
-                    Saya sudah menggunakan template penerbit.
-                  </label>
-                </div>
+                <input
+                  id="jumlah-bab"
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input"
+                  value={form.jumlahBab}
+                  onChange={(e) => ubah("jumlahBab", e.target.value)}
+                />
+                <p className="field-hint">{rupiah(paket.hargaAngka)} per bab.</p>
               </div>
             )}
-
-            <div>
-              <label htmlFor="haki" className="flex items-start gap-2 text-sm text-ink">
-                <input
-                  id="haki"
-                  type="checkbox"
-                  checked={form.haki}
-                  onChange={(e) => ubah("haki", e.target.checked)}
-                  disabled={paket?.haki}
-                  className="mt-0.5 h-4 w-4 rounded border-line text-amber-500"
-                />
-                <span>
-                  Tambah HAKI (Hak Asasi Kekayaan Intelektual) & Pendaftaran ISBN
-                  {paket?.haki && <span className="text-muted-light"> (sudah termasuk)</span>}
-                </span>
-              </label>
-            </div>
 
             <div>
               <label htmlFor="catatan" className="label">
@@ -674,14 +610,6 @@ const PesanNaskah = () => {
               )}
             </div>
 
-            <div className="rounded-lg border border-line bg-slate-50/70 px-4 py-3">
-              <p className="flex items-start gap-2 text-xs leading-5 text-muted">
-                <IconFileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                Pastikan naskah menggunakan template penerbit (khusus Paket Hemat) dan
-                sudah lolos Turnitin maks. 30% bila disyaratkan.
-              </p>
-            </div>
-
             {error && (
               <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {error}
@@ -726,6 +654,15 @@ const PesanNaskah = () => {
                   <p className="text-xs text-muted-light">
                     a.n. {pengaturan.atasNama || "CV Literasi Langsung Terbit"}
                   </p>
+                  <button
+                    type="button"
+                    onClick={salinRekening}
+                    disabled={!pengaturan.rekening}
+                    className="btn-outline btn-sm mt-3 disabled:opacity-50"
+                  >
+                    <IconCopy className="h-4 w-4" />
+                    {tersalin ? "Tersalin" : "Salin Nomor Rekening"}
+                  </button>
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-muted-light">Nominal</p>
@@ -839,9 +776,20 @@ const PesanNaskah = () => {
           <div className="px-5 py-2 sm:px-6">
             <RingkasanBaris label="Paket" value={paket ? `${paket.nama} — ${paket.harga}` : "—"} />
             <RingkasanBaris label="Judul Naskah" value={form.judul} />
-            <RingkasanBaris label="Nama Penulis" value={form.nama} />
-            <RingkasanBaris label="Institusi" value={form.institusi} />
-            <RingkasanBaris label="Jumlah Penulis" value={`${form.jumlahPenulis} penulis`} />
+            {daftarPenulisTinjau.length > 1 ? (
+              daftarPenulisTinjau.map((p, i) => (
+                <RingkasanBaris
+                  key={i}
+                  label={`Penulis ${i + 1}`}
+                  value={`${p.nama} - ${p.institusi}`}
+                />
+              ))
+            ) : (
+              <>
+                <RingkasanBaris label="Nama Penulis" value={form.nama} />
+                <RingkasanBaris label="Institusi" value={form.institusi} />
+              </>
+            )}
             {paket?.perBab && (
               <RingkasanBaris label="Jumlah Bab" value={`${form.jumlahBab || 1} bab`} />
             )}

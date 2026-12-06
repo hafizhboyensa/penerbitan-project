@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../lib/api";
 import { initials, roleLabel } from "../../lib/format";
@@ -61,7 +61,6 @@ const linkClass = (active) =>
 const PenulisNavbar = () => {
   const { user, logout } = useAuth();
   const logo = useLogo();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -457,7 +456,7 @@ const PenulisNavbar = () => {
               onClick={async () => {
                 setBukaModalKeluar(false);
                 await logout();
-                navigate("/");
+                window.location.replace("/");
               }}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
             >

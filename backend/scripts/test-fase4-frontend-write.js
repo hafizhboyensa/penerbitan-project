@@ -56,6 +56,7 @@ const buatKlien = () => {
   return {
     get: (p) => kirim("GET", p),
     post: (p, b) => kirim("POST", p, b),
+    put: (p, b) => kirim("PUT", p, b),
     patch: (p, b) => kirim("PATCH", p, b),
     del: (p) => kirim("DELETE", p),
   };
@@ -122,6 +123,16 @@ const jalankan = async () => {
   const penulisKlien = await login("penulis@gmail.com");
   console.log("Login 3 peran: OK\n");
 
+  // Institusi asal pesan naskah kini diambil dari profil akun (body diabaikan
+  // server), jadi isi institusi penulis uji lewat edit profil terlebih dulu.
+  const profilPenulis = (await penulisKlien.get("/auth/me")).data;
+  await penulisKlien.put("/auth/profile", {
+    nama_lengkap: profilPenulis.nama_lengkap,
+    email: profilPenulis.email,
+    no_kontak: profilPenulis.no_kontak,
+    institusi: "Universitas Uji Otomatis",
+  });
+
   const layanan = (await adminKlien.get("/admin/layanan")).data.layanan ?? [];
   const statusList = (await adminKlien.get("/admin/status")).data.status ?? [];
   const statusAwal = statusList.find((s) => s.nama_status === "Naskah Diterima");
@@ -144,10 +155,6 @@ const jalankan = async () => {
     form.append("jumlah_bab", "1");
     form.append("jumlah_penulis", "1");
     form.append("catatan_penulis", "Dibuat oleh skrip uji otomatis.");
-    // Paket Hemat mewajibkan dua pernyataan ini; kirim selalu agar
-    // skrip berfungsi untuk paket mana pun yang aktif.
-    form.append("turnitin_lolos", "true");
-    form.append("template_penerbit", "true");
     form.append("naskah", berkasContoh("uji-naskah.pdf", "%PDF-1.4 uji", "application/pdf"));
     form.append("bukti_transfer", berkasContoh("uji-bukti.png", "PNGDATA", "image/png"));
     form.append("bank_asal", "BRI");
@@ -258,25 +265,29 @@ const jalankan = async () => {
     const postLayanan = await adminKlien.post("/admin/layanan", {
       nama_layanan: namaLayanan,
       deskripsi: "Layanan sementara untuk pengujian.",
+      ketentuan: "Ketentuan satu\nKetentuan dua",
+      benefit: "Benefit satu\nBenefit dua",
       biaya: 150000,
       satuan: "bab",
-      biaya_pertama: 200000,
       maks_penulis: 3,
-      termasuk_haki: true,
+      bestseller: true,
       aktif: true,
     });
     cek("tambah layanan 201", postLayanan.status === 201, `${postLayanan.status} ${JSON.stringify(postLayanan.data)}`);
     idLayananUji = postLayanan.data?.layanan?.id_layanan ?? null;
-    cek("biaya bab pertama tersimpan", Number(postLayanan.data?.layanan?.biaya_pertama) === 200000, postLayanan.data?.layanan?.biaya_pertama);
+    cek("bestseller tersimpan", postLayanan.data?.layanan?.bestseller === true, postLayanan.data?.layanan?.bestseller);
+    cek("ketentuan tersimpan multiline", postLayanan.data?.layanan?.ketentuan === "Ketentuan satu\nKetentuan dua", postLayanan.data?.layanan?.ketentuan);
+    cek("benefit tersimpan multiline", postLayanan.data?.layanan?.benefit === "Benefit satu\nBenefit dua", postLayanan.data?.layanan?.benefit);
 
     const patchLayanan = await adminKlien.patch(`/admin/layanan/${idLayananUji}`, {
       nama_layanan: `${namaLayanan} Edit`,
       deskripsi: "Sudah diubah.",
+      ketentuan: "Ketentuan baru",
+      benefit: "Benefit baru",
       biaya: 175000,
       satuan: "bab",
-      biaya_pertama: 225000,
       maks_penulis: 4,
-      termasuk_haki: false,
+      bestseller: false,
       aktif: true,
     });
     cek("edit layanan 200", patchLayanan.status === 200, patchLayanan.status);

@@ -58,6 +58,7 @@ const buatKlien = () => {
   return {
     get: (p) => kirim("GET", p),
     post: (p, b) => kirim("POST", p, b),
+    put: (p, b) => kirim("PUT", p, b),
     patch: (p, b) => kirim("PATCH", p, b),
     delete: (p) => kirim("DELETE", p),
   };
@@ -105,6 +106,16 @@ const jalankan = async () => {
   const adminKlien = await login("admin@gmail.com");
   const penulisKlien = await login("penulis@gmail.com");
   console.log("Login 3 peran: OK\n");
+
+  // Institusi asal pesan naskah kini diambil dari profil akun (body diabaikan
+  // server), jadi isi institusi penulis uji lewat edit profil terlebih dulu.
+  const profilPenulis = (await penulisKlien.get("/auth/me")).data;
+  await penulisKlien.put("/auth/profile", {
+    nama_lengkap: profilPenulis.nama_lengkap,
+    email: profilPenulis.email,
+    no_kontak: profilPenulis.no_kontak,
+    institusi: "Universitas Uji Akses",
+  });
 
   // ---------- Menu yang HARUS bisa diakses admin ----------
   console.log("[Admin] menu yang diizinkan (dashboard, naskah, pembayaran, layanan, laporan)");
@@ -192,10 +203,6 @@ const jalankan = async () => {
     );
     form.append("bank_asal", "Bank BRI");
     form.append("nama_pengirim", "Penulis Uji");
-    if (paket.nama_layanan === "Paket Hemat") {
-      form.append("turnitin_lolos", "true");
-      form.append("template_penerbit", "true");
-    }
 
     const dibuat = await penulisKlien.post("/penulis/naskah", form);
     cek("penulis buat naskah 201", dibuat.status === 201, `${dibuat.status} ${JSON.stringify(dibuat.data)}`);

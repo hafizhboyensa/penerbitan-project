@@ -26,11 +26,11 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [institusi, setInstitusi] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [agreed, setAgreed] = useState(false);
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,10 +54,6 @@ export default function RegisterPage() {
       setError("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx.");
       return;
     }
-    if (!agreed) {
-      setError("Anda harus menyetujui Syarat & Ketentuan terlebih dahulu.");
-      return;
-    }
 
     setLoading(true);
     try {
@@ -67,10 +63,12 @@ export default function RegisterPage() {
         nama_lengkap: fullName.trim(),
         email: email.trim(),
         no_kontak: normalisasiNomorWhatsApp(phone),
+        institusi: institusi.trim(),
         password,
       });
       
       sessionStorage.setItem("reg_email", email.trim());
+      sessionStorage.setItem("reg_phone", normalisasiNomorWhatsApp(phone));
       navigate(`/verifikasi?email=${encodeURIComponent(email.trim())}`);
     } catch (err) {
       setError(getErrorMessage(err, "Pendaftaran gagal. Silakan coba lagi."));
@@ -165,7 +163,22 @@ export default function RegisterPage() {
                 autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="0812xxxxxxxx"
+                placeholder="08xxxxxxxxxx"
+                required
+                className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-[#0F172B] placeholder:text-[#90A1B9] text-base outline-none focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/15 transition"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="register-institusi" className="block text-[#1D293D] text-sm font-medium leading-5 mb-1.5">
+                Institusi
+              </label>
+              <input
+                id="register-institusi"
+                type="text"
+                value={institusi}
+                onChange={(e) => setInstitusi(e.target.value)}
+                placeholder="Contoh: Universitas Negeri Yogyakarta"
                 required
                 className="w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-[#0F172B] placeholder:text-[#90A1B9] text-base outline-none focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/15 transition"
               />
@@ -218,19 +231,6 @@ export default function RegisterPage() {
                 </button>
               </div>
             </div>
-
-            <label className="flex items-start gap-3 pt-1 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-                required
-                className="mt-0.5 w-5 h-5 rounded-md border border-slate-300 accent-[#1E3A5F] shrink-0 cursor-pointer"
-              />
-              <span className="text-[#1E3A5F] text-sm font-semibold leading-[22.75px]">
-                Saya menyetujui Syarat &amp; Ketentuan serta Kebijakan Privasi.
-              </span>
-            </label>
 
             <button
               type="submit"

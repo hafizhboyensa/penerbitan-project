@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
-import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
+import { PaketBadge } from "../../components/ui/Badge";
 import {
   IconChevronLeft,
   IconDownload,
@@ -13,7 +13,7 @@ import {
 } from "../../components/icons";
 import api, { downloadBlob, getErrorMessage } from "../../lib/api";
 import { formatDateTime, formatRupiah, formatShortDate } from "../../lib/format";
-import { hitungTahap, labelPembayaran, statusPipeline } from "../../lib/penulis";
+import { hitungTahap, statusPipeline } from "../../lib/penulis";
 
 const DetailNaskah = () => {
   const { id } = useParams();
@@ -85,10 +85,24 @@ const DetailNaskah = () => {
     };
   }, [preview, id]);
 
+  const tombolKembali = (
+    <button
+      type="button"
+      aria-label="Kembali"
+      title="Kembali"
+      onClick={() => navigate("/penulis/status")}
+      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 transition hover:bg-slate-50"
+    >
+      <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
+        <path d="M12.5 3.75L6.25 10l6.25 6.25" stroke="#1E3A5F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+
   if (memuat) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Detail Naskah" subtitle="Memuat data naskah…" />
+        <PageHeader title="Detail Naskah" subtitle="Memuat data naskah…" leading={tombolKembali} />
       </div>
     );
   }
@@ -96,7 +110,7 @@ const DetailNaskah = () => {
   if (error && !naskah) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Detail Naskah" subtitle="Terjadi kesalahan" />
+        <PageHeader title="Detail Naskah" subtitle="Terjadi kesalahan" leading={tombolKembali} />
         <Card>
           <div className="px-5 py-12 text-center">
             <p className="text-sm text-red-600">{error}</p>
@@ -116,11 +130,23 @@ const DetailNaskah = () => {
 
   const pipeline = statusPipeline(statusList);
   const tahap = hitungTahap(naskah.status, pipeline);
+  const jumlahTombolPratinjau = [
+    naskah.berkas_url,
+    naskah.pembayaran?.bukti_url,
+  ].filter(Boolean).length;
+  const pembayaranTerbaru =
+    naskah.riwayat_pembayaran?.[0] ?? naskah.pembayaran;
+  const nilaiBankPengirim = [
+    pembayaranTerbaru?.bank_asal,
+    pembayaranTerbaru?.nama_pengirim,
+  ]
+    .filter(Boolean)
+    .join(" - ");
 
-  const InfoDetail = ({ label, value }) => (
-    <div className="rounded-lg border border-line bg-slate-50/60 px-3.5 py-3">
-      <p className="text-xs text-muted-light">{label}</p>
-      <p className="mt-0.5 break-words text-sm font-medium text-ink">
+  const RingkasanBaris = ({ label, value }) => (
+    <div className="flex flex-col gap-0.5 border-b border-line py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <p className="text-sm text-muted-light">{label}</p>
+      <p className="break-words text-sm font-medium text-ink sm:max-w-[60%] sm:text-right">
         {value || "—"}
       </p>
     </div>
@@ -138,10 +164,10 @@ const DetailNaskah = () => {
               <div className="flex flex-col items-center">
                 <span
                   className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold ring-4 ring-white ${
-                    lewat
-                      ? "bg-emerald-500 text-white"
-                      : aktif
+                    aktif
                       ? "bg-navy-700 text-white shadow-md ring-navy-100"
+                      : lewat
+                      ? "bg-navy-700 text-white"
                       : "bg-slate-100 text-slate-400"
                   }`}
                 >
@@ -158,7 +184,7 @@ const DetailNaskah = () => {
               {i < pipeline.length - 1 && (
                 <div
                   className={`h-1 flex-1 mx-2 transition-colors ${
-                    i < tahap - 1 ? "bg-emerald-500" : "bg-slate-200"
+                    i < tahap - 1 ? "bg-navy-700" : "bg-slate-200"
                   }`}
                 />
               )}
@@ -182,16 +208,7 @@ const DetailNaskah = () => {
               }`
             : undefined
         }
-        action={
-          <button
-            type="button"
-            onClick={() => navigate("/penulis/status")}
-            className="btn-ghost"
-          >
-            <IconChevronLeft className="h-4 w-4" />
-            Kembali
-          </button>
-        }
+        leading={tombolKembali}
       />
 
       {naskah && (
@@ -199,37 +216,56 @@ const DetailNaskah = () => {
           <Card>
             <div className="space-y-5 px-5 py-5">
               <div className="flex flex-wrap items-center gap-2">
-                {naskah.layanan?.nama && <PaketBadge paket={naskah.layanan.nama} />}
-                {naskah.status?.nama && <StatusBadge status={naskah.status.nama} />}
-                {naskah.pembayaran?.status && (
-                  <StatusBadge status={labelPembayaran(naskah.pembayaran.status)} />
+                {naskah.layanan?.nama && (
+                  <PaketBadge paket={naskah.layanan.nama} variant="blue" />
                 )}
               </div>
+              <p className="text-lg font-bold leading-snug text-ink">
+                {naskah.judul || "—"}
+              </p>
 
-              {(naskah.status?.nama === "Perlu Revisi" || naskah.catatan_revisi) && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-5 text-red-700">
-                  {naskah.catatan_revisi ||
-                    "Admin meminta perbaikan berkas. Silakan hubungi admin atau kirim ulang naskah yang sudah diperbaiki."}
-                </div>
-              )}
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                <InfoDetail label="Institusi Asal" value={naskah.institusi_asal} />
-                <InfoDetail label="Jumlah Penulis" value={`${naskah.jumlah_penulis} penulis`} />
-                {naskah.layanan?.satuan === "bab" && (
-                  <InfoDetail label="Jumlah Bab" value={`${naskah.jumlah_bab} bab`} />
+              <div>
+                {Array.isArray(naskah.daftar_penulis) && naskah.daftar_penulis.length > 1 ? (
+                  naskah.daftar_penulis.map((p, i) => (
+                    <RingkasanBaris
+                      key={i}
+                      label={`Penulis ${i + 1}`}
+                      value={`${p.nama} - ${p.institusi}`}
+                    />
+                  ))
+                ) : (
+                  <>
+                    <RingkasanBaris
+                      label="Nama Penulis"
+                      value={naskah.daftar_penulis?.[0]?.nama}
+                    />
+                    <RingkasanBaris
+                      label="Institusi"
+                      value={
+                        naskah.daftar_penulis?.[0]?.institusi || naskah.institusi_asal
+                      }
+                    />
+                  </>
                 )}
-                <InfoDetail
+                <RingkasanBaris
                   label="Total Pembayaran"
-                  value={formatRupiah(naskah.pembayaran?.jumlah ?? 0)}
+                  value={formatRupiah(pembayaranTerbaru?.jumlah ?? 0)}
                 />
-                <InfoDetail
-                  label="Status Pembayaran"
-                  value={labelPembayaran(naskah.pembayaran?.status)}
+                <RingkasanBaris
+                  label="Bank Asal dan Pengirim"
+                  value={nilaiBankPengirim}
+                />
+                <RingkasanBaris
+                  label="Tanggal Pesan"
+                  value={
+                    naskah.tanggal_pesan
+                      ? formatDateTime(naskah.tanggal_pesan)
+                      : undefined
+                  }
                 />
               </div>
 
-              <div className="flex flex-wrap gap-3 pt-2">
+              <div className="grid grid-cols-2 gap-3 pt-2">
                 {naskah.berkas_url && (
                   <button
                     type="button"
@@ -240,7 +276,7 @@ const DetailNaskah = () => {
                         filename: `${naskah.kode_pesanan}-berkas`,
                       })
                     }
-                    className="btn-outline btn-sm"
+                    className={`btn-outline btn-sm w-full ${jumlahTombolPratinjau === 1 ? "col-span-2" : ""}`}
                   >
                     <IconEye className="h-4 w-4" />
                     Lihat Naskah
@@ -256,10 +292,10 @@ const DetailNaskah = () => {
                         filename: `${naskah.kode_pesanan}-bukti`,
                       })
                     }
-                    className="btn-outline btn-sm"
+                    className={`btn-outline btn-sm w-full ${jumlahTombolPratinjau === 1 ? "col-span-2" : ""}`}
                   >
                     <IconWallet className="h-4 w-4" />
-                    Lihat Bukti Bayar
+                    Lihat Bukti Pembayaran
                   </button>
                 )}
               </div>
@@ -273,6 +309,16 @@ const DetailNaskah = () => {
             </div>
             <div className="px-5 py-4">
               <ProgresHorizontal pipeline={pipeline} />
+              {naskah.status?.nama === "Perlu Revisi" && (
+                <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-5 text-red-700">
+                  <p className="font-semibold">Naskah perlu direvisi.</p>
+                  <p className="mt-1">
+                    {naskah.catatan_revisi
+                      ? `Catatan admin: ${naskah.catatan_revisi}`
+                      : "Admin meminta perbaikan berkas. Silakan hubungi admin atau kirim ulang naskah yang sudah diperbaiki."}
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 

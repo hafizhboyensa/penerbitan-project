@@ -327,23 +327,34 @@ const DetailNaskah = () => {
 
             <div className="space-y-5 px-5 py-5">
               <dl className="space-y-2 rounded-lg border border-line bg-slate-50/60 px-4 py-3 text-sm">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Penulis</dt>
-                  <dd className="text-right font-medium text-ink">{naskah.penulis}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Institusi</dt>
-                  <dd className="text-right text-ink">{naskah.institusi}</dd>
-                </div>
+                {(naskah.daftarPenulis ?? []).length > 1 ? (
+                  naskah.daftarPenulis.map((p, i) => (
+                    <div key={i} className="flex justify-between gap-4">
+                      <dt className="text-muted-light">Penulis {i + 1}</dt>
+                      <dd className="text-right font-medium text-ink">
+                        {p.nama} - {p.institusi}
+                      </dd>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-light">Penulis</dt>
+                      <dd className="text-right font-medium text-ink">{naskah.penulis}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-light">Institusi</dt>
+                      <dd className="text-right text-ink">{naskah.institusi}</dd>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-light">Layanan</dt>
                   <dd className="text-right text-ink">{naskah.paket}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Penulis / Bab</dt>
-                  <dd className="text-right font-medium text-ink">
-                    {naskah.jumlahPenulis} penulis · {naskah.jumlahBab} bab
-                  </dd>
+                  <dt className="text-muted-light">Jumlah Bab</dt>
+                  <dd className="text-right font-medium text-ink">{naskah.jumlahBab} bab</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-light">Nilai Pembayaran</dt>

@@ -102,6 +102,9 @@ export default function LoginPage() {
       const dataRes = err?.response?.data;
       if (dataRes?.perluVerifikasi) {
         sessionStorage.setItem("reg_email", dataRes.email);
+        if (dataRes.no_kontak) {
+          sessionStorage.setItem("reg_phone", dataRes.no_kontak);
+        }
         navigate(`/verifikasi?email=${encodeURIComponent(dataRes.email)}`);
         return;
       }

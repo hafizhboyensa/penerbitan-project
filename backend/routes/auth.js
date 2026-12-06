@@ -127,10 +127,13 @@ router.post(
     const nama = teks(req.body.nama_lengkap);
     const email = teks(req.body.email).toLowerCase();
     const nomor = normalisasiNomor(req.body.no_kontak);
+    const institusi = teks(req.body.institusi);
     const password = validasiKataSandi(req.body.password);
 
     if (!nama) throw badRequest("Nama lengkap wajib diisi");
     if (nama.length > 150) throw badRequest("Nama lengkap maksimal 150 karakter");
+    if (!institusi) throw badRequest("Institusi wajib diisi");
+    if (institusi.length > 255) throw badRequest("Institusi maksimal 255 karakter");
     if (!validasiEmail(email)) throw badRequest("Email tidak valid");
     if (!validasiNomorWhatsApp(nomor)) {
       throw badRequest("Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx");
@@ -143,10 +146,10 @@ router.post(
 
     const hash = await bcrypt.hash(password, 12);
     const hasil = await pool.query(
-      `INSERT INTO pengguna (nama_lengkap, email, no_kontak, password, role, aktif)
-       VALUES ($1::character varying, $2::character varying, $3::character varying, $4::character varying, 'penulis', false)
+      `INSERT INTO pengguna (nama_lengkap, email, no_kontak, password, institusi, role, aktif)
+       VALUES ($1::character varying, $2::character varying, $3::character varying, $4::character varying, $5::character varying, 'penulis', false)
        RETURNING ${USER_PUBLIK}`,
-      [nama, email, nomor, hash]
+      [nama, email, nomor, hash, institusi]
     );
 
     const user = serializeUser(hasil.rows[0]);
@@ -321,6 +324,7 @@ router.post(
         message: "Akun belum diverifikasi. Silakan lakukan verifikasi OTP.",
         perluVerifikasi: true,
         email: userData.email,
+        no_kontak: userData.no_kontak,
       });
     }
 

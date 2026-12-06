@@ -1,6 +1,4 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
-import { getHomePath } from "../../utils/roles";
 import { useLogo } from "../../lib/logo";
 
 const NAV_LINKS = [
@@ -15,7 +13,6 @@ const NAV_LINKS = [
  * Latar putih semi-transparan, menempel di atas saat halaman di-scroll.
  */
 const PublicNavbar = () => {
-  const { user, logout } = useAuth();
   const logo = useLogo();
 
   return (
@@ -50,38 +47,18 @@ const PublicNavbar = () => {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          {user ? (
-            <>
-              <Link
-                to={getHomePath(user.role)}
-                className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg px-3.5 text-sm font-semibold text-[#314158] transition-colors hover:bg-slate-100"
-              >
-                Dashboard
-              </Link>
-              <button
-                type="button"
-                onClick={logout}
-                className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-[#1E3A5F] transition-colors hover:bg-slate-50"
-              >
-                Keluar
-              </button>
-            </>
-          ) : (
-            <>
-              <Link
-                to="/login"
-                className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg px-3.5 text-sm font-semibold text-[#314158] transition-colors hover:bg-slate-100"
-              >
-                Masuk
-              </Link>
-              <Link
-                to="/register"
-                className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg bg-[#1E3A5F] px-4 text-sm font-semibold text-white shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-[#172E4B]"
-              >
-                Daftar
-              </Link>
-            </>
-          )}
+          <Link
+            to="/login"
+            className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg px-3.5 text-sm font-semibold text-[#314158] transition-colors hover:bg-slate-100"
+          >
+            Masuk
+          </Link>
+          <Link
+            to="/register"
+            className="flex h-10 cursor-pointer items-center whitespace-nowrap rounded-lg bg-[#1E3A5F] px-4 text-sm font-semibold text-white shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-[#172E4B]"
+          >
+            Daftar
+          </Link>
         </div>
       </div>
     </header>

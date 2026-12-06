@@ -5,6 +5,8 @@ import Modal from "../../components/ui/Modal";
 import { StatusBadge } from "../../components/ui/Badge";
 import {
   IconCheckCircle,
+  IconChevronDown,
+  IconChevronUp,
   IconEdit,
   IconPlus,
   IconSearch,
@@ -18,11 +20,12 @@ import { formatRupiah as rupiah } from "../../lib/format";
 const FORM_KOSONG = {
   nama: "",
   deskripsi: "",
+  ketentuan: "",
+  benefit: "",
   biaya: "",
   satuan: "paket",
-  biayaPertama: "",
   maksPenulis: "",
-  termasukHaki: false,
+  bestseller: false,
   status: "Aktif",
 };
 
@@ -76,11 +79,12 @@ const LayananPenerbitan = () => {
     setForm({
       nama: item.nama,
       deskripsi: item.deskripsi,
+      ketentuan: item.ketentuan ?? "",
+      benefit: item.benefit ?? "",
       biaya: String(item.biaya),
       satuan: item.satuan,
-      biayaPertama: item.biayaPertama === null ? "" : String(item.biayaPertama),
       maksPenulis: item.maksPenulis === null ? "" : String(item.maksPenulis),
-      termasukHaki: item.termasukHaki,
+      bestseller: item.bestseller,
       status: item.status,
     });
     setFormError("");
@@ -91,11 +95,12 @@ const LayananPenerbitan = () => {
   const payload = () => ({
     nama_layanan: form.nama.trim(),
     deskripsi: form.deskripsi.trim(),
+    ketentuan: form.ketentuan,
+    benefit: form.benefit,
     biaya: Number(form.biaya),
     satuan: form.satuan,
-    biaya_pertama: form.satuan === "bab" ? Number(form.biayaPertama || 0) : null,
     maks_penulis: form.maksPenulis === "" ? null : Number(form.maksPenulis),
-    termasuk_haki: form.termasukHaki,
+    bestseller: form.bestseller,
     aktif: form.status === "Aktif",
   });
 
@@ -140,6 +145,25 @@ const LayananPenerbitan = () => {
       setMemproses(false);
     }
   };
+
+  const geser = async (item, arah) => {
+    if (memproses) return;
+    setMemproses(true);
+    setError("");
+    try {
+      const res = await api.patch(`/admin/layanan/${item.id}/urutan`, { arah });
+      setData((res.data.layanan ?? []).map(layananKeUI));
+      setPesan(`Urutan layanan “${item.nama}” diperbarui.`);
+    } catch (err) {
+      setError(getErrorMessage(err, "Gagal mengubah urutan layanan."));
+    } finally {
+      setMemproses(false);
+    }
+  };
+
+  // Posisi dalam daftar lengkap (bukan hasil saring) agar tombol geser
+  // selalu menukar dengan tetangga global yang benar.
+  const posisiGlobal = (id) => data.findIndex((item) => item.id === id);
 
   const hapusLayanan = async () => {
     if (!hapus || memproses) return;
@@ -205,9 +229,10 @@ const LayananPenerbitan = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left">
+          <table className="w-full min-w-[1040px] text-left">
             <thead>
               <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
+                <th className="w-16 px-5 py-3">Urutan</th>
                 <th className="px-5 py-3">Nama Layanan</th>
                 <th className="px-5 py-3">Deskripsi</th>
                 <th className="px-5 py-3">Biaya</th>
@@ -219,14 +244,14 @@ const LayananPenerbitan = () => {
             <tbody className="divide-y divide-line">
               {memuat && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-light">
                     Memuat layanan…
                   </td>
                 </tr>
               )}
               {!memuat && hasil.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-light">
                     Layanan tidak ditemukan.
                   </td>
                 </tr>
@@ -234,8 +259,18 @@ const LayananPenerbitan = () => {
               {!memuat &&
                 hasil.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-4">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-navy-700 text-xs font-semibold text-white">
+                        {posisiGlobal(s.id) + 1}
+                      </span>
+                    </td>
                     <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-ink">
                       {s.nama}
+                      {s.bestseller && (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                          HOT SALE
+                        </span>
+                      )}
                     </td>
                     <td className="max-w-[360px] px-5 py-4 text-sm leading-6 text-muted">
                       {s.deskripsi}
@@ -256,6 +291,26 @@ const LayananPenerbitan = () => {
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => geser(s, "naik")}
+                          disabled={memproses || posisiGlobal(s.id) === 0}
+                          title="Naikkan urutan"
+                          aria-label={`Naikkan ${s.nama}`}
+                          className="btn-ghost btn-sm disabled:text-slate-300"
+                        >
+                          <IconChevronUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => geser(s, "turun")}
+                          disabled={memproses || posisiGlobal(s.id) === data.length - 1}
+                          title="Turunkan urutan"
+                          aria-label={`Turunkan ${s.nama}`}
+                          className="btn-ghost btn-sm disabled:text-slate-300"
+                        >
+                          <IconChevronDown className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => bukaEdit(s)}
@@ -351,6 +406,39 @@ const LayananPenerbitan = () => {
               placeholder="Jelaskan cakupan layanan."
             />
           </div>
+          <div>
+            <label htmlFor="layanan-ketentuan" className="label">
+              Ketentuan
+            </label>
+            <textarea
+              id="layanan-ketentuan"
+              rows={4}
+              className="input min-h-[110px] resize-y py-3"
+              value={form.ketentuan}
+              onChange={(e) => setForm({ ...form, ketentuan: e.target.value })}
+              placeholder="Satu poin per baris. Tekan Enter untuk menambah poin baru."
+            />
+            <p className="field-hint">
+              Setiap baris baru tampil sebagai satu poin pada seksi Ketentuan di kartu paket.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="layanan-benefit" className="label">
+              Benefit
+            </label>
+            <textarea
+              id="layanan-benefit"
+              rows={4}
+              className="input min-h-[110px] resize-y py-3"
+              value={form.benefit}
+              onChange={(e) => setForm({ ...form, benefit: e.target.value })}
+              placeholder={"Contoh:\n✓ ISBN sudah termasuk\n- Belum termasuk video ulasan"}
+            />
+            <p className="field-hint">
+              Satu poin per baris. Awali dengan ✓ untuk benefit yang termasuk, - untuk yang tidak
+              termasuk. Tanpa awalan tampil sebagai poin biasa.
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="layanan-biaya" className="label">
@@ -381,26 +469,6 @@ const LayananPenerbitan = () => {
               </select>
             </div>
           </div>
-
-          {form.satuan === "bab" && (
-            <div>
-              <label htmlFor="layanan-biaya-pertama" className="label">
-                Biaya Bab Pertama (Rp)
-              </label>
-              <input
-                id="layanan-biaya-pertama"
-                type="number"
-                min="0"
-                step="1000"
-                className="input"
-                value={form.biayaPertama}
-                onChange={(e) => setForm({ ...form, biayaPertama: e.target.value })}
-              />
-              <p className="field-hint">
-                Biaya bab pertama biasanya lebih tinggi daripada bab berikutnya.
-              </p>
-            </div>
-          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -437,11 +505,11 @@ const LayananPenerbitan = () => {
           <label className="flex items-start gap-2 text-sm text-ink">
             <input
               type="checkbox"
-              checked={form.termasukHaki}
-              onChange={(e) => setForm({ ...form, termasukHaki: e.target.checked })}
+              checked={form.bestseller}
+              onChange={(e) => setForm({ ...form, bestseller: e.target.checked })}
               className="mt-0.5 h-4 w-4 rounded border-line text-amber-500"
             />
-            Paket sudah termasuk HAKI
+            Bestseller (tampil badge HOT SALE pada kartu paket)
           </label>
 
           {formError && (

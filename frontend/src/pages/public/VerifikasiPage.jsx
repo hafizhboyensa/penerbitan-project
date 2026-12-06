@@ -10,6 +10,7 @@ export default function VerifikasiPage() {
   const [searchParams] = useSearchParams();
   const emailParam = searchParams.get("email");
   const [email, setEmail] = useState(emailParam || sessionStorage.getItem("reg_email") || "");
+  const [phone] = useState(() => sessionStorage.getItem("reg_phone") || "");
 
   const [step, setStep] = useState(() => {
     const savedExpiry = Number(sessionStorage.getItem("reg_expiraAt"));
@@ -253,8 +254,8 @@ export default function VerifikasiPage() {
                     className="w-4 h-4 text-[#1E3A5F]"
                   />
                   <div className="ml-3">
-                    <p className="text-sm font-semibold text-[#0F172B]">Kirim ke WhatsApp</p>
-                    <p className="text-xs text-[#62748E]">Nomor terdaftar</p>
+                    <p className="text-sm font-semibold text-[#0F172B]">Kirim ke Nomor WhatsApp</p>
+                    <p className="text-xs text-[#62748E]">{phone || "Nomor terdaftar"}</p>
                   </div>
                 </label>
               </div>

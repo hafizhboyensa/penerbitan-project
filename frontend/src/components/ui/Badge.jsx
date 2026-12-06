@@ -51,12 +51,14 @@ const Badge = ({ children, variant = "slate", dot = true, className = "" }) => {
   );
 };
 
-export const StatusBadge = ({ status }) => (
-  <Badge variant={STATUS_VARIANTS[status] ?? "slate"}>{status}</Badge>
+export const StatusBadge = ({ status, dot = true, variant }) => (
+  <Badge variant={variant ?? STATUS_VARIANTS[status] ?? "slate"} dot={dot}>
+    {status}
+  </Badge>
 );
 
-export const PaketBadge = ({ paket }) => (
-  <Badge variant={PAKET_VARIANTS[paket] ?? "slate"} dot={false}>
+export const PaketBadge = ({ paket, variant }) => (
+  <Badge variant={variant ?? PAKET_VARIANTS[paket] ?? "slate"} dot={false}>
     {paket}
   </Badge>
 );

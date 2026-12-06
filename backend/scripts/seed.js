@@ -3,70 +3,6 @@ import pool from "../config/db.js";
 import env from "../config/env.js";
 import { normalisasiNomor, validasiEmail } from "../utils/validasi.js";
 
-const layanan = [
-  {
-    nama: "Paket Hemat",
-    deskripsi:
-      "Untuk penulis tunggal yang menulis 1 buku penuh dan siap menata naskahnya sendiri ke template penerbit. Pilihan paling terjangkau dengan benefit lengkap.",
-    biaya: 500000,
-    urutan: 1,
-    satuan: "paket",
-    maks_penulis: 1,
-    termasuk_haki: false,
-  },
-  {
-    nama: "Paket Standar",
-    deskripsi:
-      "Untuk penulis tunggal yang menulis 1 buku penuh tanpa perlu menata naskah ke template. Penerbit menyesuaikan naskah Anda ke template.",
-    biaya: 750000,
-    urutan: 2,
-    satuan: "paket",
-    maks_penulis: 1,
-    termasuk_haki: false,
-  },
-  {
-    nama: "Paket Komplit",
-    deskripsi:
-      "Untuk 1–3 penulis yang ingin terima beres. Tidak perlu memikirkan parafrase, cek Turnitin, maupun template — cukup serahkan naskah.",
-    biaya: 1000000,
-    urutan: 3,
-    satuan: "paket",
-    maks_penulis: 3,
-    termasuk_haki: false,
-  },
-  {
-    nama: "Paket Konversi Buku",
-    deskripsi:
-      "Ubah karya ilmiah Anda menjadi buku ber-ISBN. Pilih harga tanpa HAKI, atau Special Price yang sudah termasuk HAKI.",
-    biaya: 1250000,
-    urutan: 4,
-    satuan: "paket",
-    maks_penulis: 3,
-    termasuk_haki: false,
-  },
-  {
-    nama: "Buku Kolaborasi",
-    deskripsi:
-      "Buku ditulis oleh beberapa penulis. Satu penulis menulis satu bab, dan boleh menulis lebih dari satu bab. Bab pertama Rp 300.000, bab berikutnya Rp 150.000 per bab.",
-    biaya: 150000,
-    urutan: 5,
-    satuan: "bab",
-    biaya_pertama: 300000,
-    maks_penulis: null,
-    termasuk_haki: false,
-  },
-  {
-    nama: "Paket Profesional",
-    deskripsi:
-      "Untuk 1–3 penulis yang hanya memiliki ide atau topik. Tim penerbit menyelesaikan penulisan 1 buku penuh, sudah termasuk HAKI, ISBN, dan benefit lainnya.",
-    biaya: 4000000,
-    urutan: 6,
-    satuan: "paket",
-    maks_penulis: 3,
-    termasuk_haki: true,
-  },
-];
-
 const status = [
   {
     nama: "Naskah Diterima",
@@ -170,33 +106,6 @@ const pengaturan = {
   tokenReset: 30,
 };
 
-const seedLayanan = async (client) => {
-  let baru = 0;
-  for (const item of layanan) {
-    const hasil = await client.query(
-      `INSERT INTO layanan_penerbitan
-         (nama_layanan, deskripsi, biaya, aktif, urutan, satuan, biaya_pertama, maks_penulis, termasuk_haki, updated_at)
-       SELECT $1::character varying, $2::text, $3::numeric, true, $4::integer, $5::character varying, $6::numeric, $7::integer, $8::boolean, now()
-       WHERE NOT EXISTS (
-         SELECT 1 FROM layanan_penerbitan WHERE lower(nama_layanan) = lower($1::character varying)
-       )
-       RETURNING id_layanan`,
-      [
-        item.nama,
-        item.deskripsi,
-        item.biaya,
-        item.urutan,
-        item.satuan,
-        item.biaya_pertama ?? null,
-        item.maks_penulis ?? null,
-        item.termasuk_haki,
-      ]
-    );
-    baru += hasil.rowCount;
-  }
-  return baru;
-};
-
 const seedStatus = async (client) => {
   let baru = 0;
   for (const item of status) {
@@ -279,7 +188,6 @@ const jalankan = async () => {
   try {
     await client.query("BEGIN");
 
-    const jumlahLayanan = await seedLayanan(client);
     const jumlahStatus = await seedStatus(client);
     const jumlahTemplate = await seedTemplate(client);
     const jumlahPengaturan = await seedPengaturan(client);
@@ -288,7 +196,6 @@ const jalankan = async () => {
     await client.query("COMMIT");
 
     console.log("Seed selesai:");
-    console.log(`- Layanan baru       : ${jumlahLayanan}`);
     console.log(`- Status baru        : ${jumlahStatus}`);
     console.log(`- Template baru      : ${jumlahTemplate}`);
     console.log(`- Pengaturan baru    : ${jumlahPengaturan}`);

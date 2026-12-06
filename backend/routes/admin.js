@@ -54,8 +54,9 @@ const serializeNaskahAdmin = (row) => ({
   tanggal_pesan: row.tanggal_pesan,
   jumlah_penulis: row.jumlah_penulis,
   jumlah_bab: row.jumlah_bab,
-  turnitin_lolos: row.turnitin_lolos,
-  template_penerbit: row.template_penerbit,
+  daftar_penulis: Array.isArray(row.daftar_penulis)
+    ? row.daftar_penulis
+    : [{ nama: row.penulis_nama ?? "", institusi: row.institusi_asal ?? "" }],
   opsi_haki: row.opsi_haki,
   catatan_penulis: row.catatan_penulis,
   catatan_revisi: row.catatan_revisi,
@@ -75,10 +76,9 @@ const serializeNaskahAdmin = (row) => ({
         nama: row.layanan_nama,
         biaya: Number(row.layanan_biaya ?? 0),
         satuan: row.layanan_satuan,
-        biaya_pertama:
-          row.layanan_biaya_pertama === null
-            ? null
-            : Number(row.layanan_biaya_pertama),
+        ketentuan: row.layanan_ketentuan ?? "",
+        benefit: row.layanan_benefit ?? "",
+        bestseller: Boolean(row.layanan_bestseller),
       }
     : null,
   status: row.id_status
@@ -116,11 +116,14 @@ const serializeNaskahAdmin = (row) => ({
 const SELECT_NASKAH_ADMIN = `
   SELECT n.id_naskah, n.kode_pesanan, n.judul, n.institusi_asal, n.file,
          n.catatan_revisi, n.tanggal_pesan, n.jumlah_penulis, n.jumlah_bab,
-         n.turnitin_lolos, n.template_penerbit, n.opsi_haki, n.catatan_penulis,
+         n.daftar_penulis, n.opsi_haki, n.catatan_penulis,
          n.id_penulis, u.nama_lengkap AS penulis_nama, u.email AS penulis_email,
          u.no_kontak AS penulis_kontak, u.institusi AS penulis_institusi,
          n.id_layanan, l.nama_layanan AS layanan_nama, l.biaya AS layanan_biaya,
-         l.satuan AS layanan_satuan, l.biaya_pertama AS layanan_biaya_pertama,
+         l.satuan AS layanan_satuan,
+         l.ketentuan AS layanan_ketentuan,
+         l.benefit AS layanan_benefit,
+         l.bestseller AS layanan_bestseller,
          n.id_status, s.nama_status AS status_nama, s.urutan AS status_urutan,
          s.terhubung AS status_terhubung,
          n.admin_id, n.diklaim_pada, a.nama_lengkap AS admin_nama,
@@ -275,7 +278,8 @@ router.get(
       const i = parameter.length;
       syarat.push(
         `(n.judul ILIKE $${i}::text OR n.kode_pesanan ILIKE $${i}::text
-          OR u.nama_lengkap ILIKE $${i}::text OR n.institusi_asal ILIKE $${i}::text)`
+          OR u.nama_lengkap ILIKE $${i}::text OR n.institusi_asal ILIKE $${i}::text
+          OR n.daftar_penulis::text ILIKE $${i}::text)`
       );
     }
 
@@ -461,20 +465,49 @@ router.patch(
     pastikanBolehProses(naskah, req);
 
     const judul = teks(req.body.judul);
-    const institusiAsal = teks(req.body.institusi_asal);
-    const jumlahPenulis = keInteger(req.body.jumlah_penulis, "Jumlah penulis");
     const jumlahBab = keInteger(req.body.jumlah_bab, "Jumlah bab");
 
     if (!judul) throw badRequest("Judul naskah wajib diisi");
     if (judul.length > 255) throw badRequest("Judul maksimal 255 karakter");
-    if (institusiAsal && institusiAsal.length > 255) {
-      throw badRequest("Institusi asal maksimal 255 karakter");
-    }
-    if (jumlahPenulis < 1 || jumlahPenulis > 20) {
-      throw badRequest("Jumlah penulis harus antara 1 dan 20");
-    }
     if (jumlahBab < 1 || jumlahBab > 50) {
       throw badRequest("Jumlah bab harus antara 1 dan 50");
+    }
+
+    // Payload baru: daftar_penulis array penuh. Payload lama
+    // (institusi_asal + jumlah_penulis) tetap diterima sebagai fallback.
+    let institusiAsal;
+    let jumlahPenulis;
+    let daftarPenulis = null;
+
+    if (Array.isArray(req.body.daftar_penulis)) {
+      if (req.body.daftar_penulis.length < 1 || req.body.daftar_penulis.length > 20) {
+        throw badRequest("Jumlah penulis harus antara 1 dan 20");
+      }
+      daftarPenulis = req.body.daftar_penulis.map((item, indeks) => {
+        const nama = teks(item?.nama);
+        const institusiPenulis = teks(item?.institusi);
+        if (!nama) {
+          throw badRequest(`Nama penulis ke-${indeks + 1} wajib diisi`);
+        }
+        if (nama.length > 150) {
+          throw badRequest(`Nama penulis ke-${indeks + 1} maksimal 150 karakter`);
+        }
+        if (institusiPenulis.length > 255) {
+          throw badRequest(`Institusi penulis ke-${indeks + 1} maksimal 255 karakter`);
+        }
+        return { nama, institusi: institusiPenulis };
+      });
+      institusiAsal = daftarPenulis[0].institusi;
+      jumlahPenulis = daftarPenulis.length;
+    } else {
+      institusiAsal = teks(req.body.institusi_asal);
+      jumlahPenulis = keInteger(req.body.jumlah_penulis, "Jumlah penulis");
+      if (institusiAsal && institusiAsal.length > 255) {
+        throw badRequest("Institusi asal maksimal 255 karakter");
+      }
+      if (jumlahPenulis < 1 || jumlahPenulis > 20) {
+        throw badRequest("Jumlah penulis harus antara 1 dan 20");
+      }
     }
 
     await pool.query(
@@ -483,9 +516,17 @@ router.patch(
            institusi_asal = $2::character varying,
            jumlah_penulis = $3::integer,
            jumlah_bab = $4::integer,
+           daftar_penulis = COALESCE($6::jsonb, daftar_penulis),
            updated_at = now()
        WHERE id_naskah = $5::integer`,
-      [judul, institusiAsal || null, jumlahPenulis, jumlahBab, idNaskah]
+      [
+        judul,
+        institusiAsal || null,
+        jumlahPenulis,
+        jumlahBab,
+        idNaskah,
+        daftarPenulis ? JSON.stringify(daftarPenulis) : null,
+      ]
     );
 
     await catatLog({
@@ -891,9 +932,10 @@ const serializeLayanan = (row) => ({
   deskripsi: row.deskripsi,
   biaya: Number(row.biaya ?? 0),
   satuan: row.satuan,
-  biaya_pertama: row.biaya_pertama === null ? null : Number(row.biaya_pertama),
+  ketentuan: row.ketentuan ?? "",
+  benefit: row.benefit ?? "",
   maks_penulis: row.maks_penulis,
-  termasuk_haki: row.termasuk_haki,
+  bestseller: Boolean(row.bestseller),
   aktif: row.aktif,
   urutan: row.urutan,
   dipakai: Number(row.dipakai ?? 0),
@@ -901,8 +943,8 @@ const serializeLayanan = (row) => ({
 });
 
 const SELECT_LAYANAN = `
-  SELECT l.id_layanan, l.nama_layanan, l.deskripsi, l.biaya, l.satuan,
-         l.biaya_pertama, l.maks_penulis, l.termasuk_haki, l.aktif, l.urutan,
+  SELECT l.id_layanan, l.nama_layanan, l.deskripsi, l.ketentuan, l.benefit,
+         l.biaya, l.satuan, l.maks_penulis, l.bestseller, l.aktif, l.urutan,
          l.updated_at,
          (SELECT COUNT(*)::int FROM naskah n WHERE n.id_layanan = l.id_layanan) AS dipakai
   FROM layanan_penerbitan l
@@ -916,13 +958,9 @@ const bacaPayloadLayanan = (body, { wajibNama = true } = {}) => {
     SATUAN_VALID,
     "Satuan"
   );
+  const ketentuan = teks(body.ketentuan).slice(0, 5000) || null;
+  const benefit = teks(body.benefit).slice(0, 5000) || null;
   const biaya = keAngka(body.biaya, "Biaya layanan");
-  const biayaPertama =
-    body.biaya_pertama === undefined ||
-    body.biaya_pertama === null ||
-    body.biaya_pertama === ""
-      ? null
-      : keAngka(body.biaya_pertama, "Biaya bab pertama");
   const maksPenulis =
     body.maks_penulis === undefined ||
     body.maks_penulis === null ||
@@ -935,9 +973,6 @@ const bacaPayloadLayanan = (body, { wajibNama = true } = {}) => {
   if (!Number.isFinite(biaya) || biaya < 0) {
     throw badRequest("Biaya layanan tidak valid");
   }
-  if (biayaPertama !== null && biayaPertama < 0) {
-    throw badRequest("Biaya bab pertama tidak valid");
-  }
   if (maksPenulis !== null && (maksPenulis < 1 || maksPenulis > 100)) {
     throw badRequest("Maksimal penulis harus antara 1 dan 100");
   }
@@ -945,11 +980,12 @@ const bacaPayloadLayanan = (body, { wajibNama = true } = {}) => {
   return {
     nama,
     deskripsi,
+    ketentuan,
+    benefit,
     biaya,
     satuan,
-    biayaPertama: satuan === "bab" ? biayaPertama : null,
     maksPenulis,
-    termasukHaki: keBoolean(body.termasuk_haki),
+    bestseller: keBoolean(body.bestseller),
   };
 };
 
@@ -994,19 +1030,20 @@ router.post(
 
     const hasil = await pool.query(
       `INSERT INTO layanan_penerbitan
-         (nama_layanan, deskripsi, biaya, satuan, biaya_pertama, maks_penulis,
-          termasuk_haki, aktif, urutan, updated_at)
-       VALUES ($1::character varying, $2::text, $3::numeric, $4::character varying,
-               $5::numeric, $6::integer, $7::boolean, $8::boolean, $9::integer, now())
+         (nama_layanan, deskripsi, ketentuan, benefit, biaya, satuan, maks_penulis,
+          bestseller, aktif, urutan, updated_at)
+       VALUES ($1::character varying, $2::text, $3::text, $4::text, $5::numeric, $6::character varying,
+               $7::integer, $8::boolean, $9::boolean, $10::integer, now())
        RETURNING id_layanan`,
       [
         data.nama,
         data.deskripsi,
+        data.ketentuan,
+        data.benefit,
         data.biaya,
         data.satuan,
-        data.biayaPertama,
         data.maksPenulis,
-        data.termasukHaki,
+        data.bestseller,
         keBoolean(req.body.aktif, true),
         urutan.rows[0].berikutnya,
       ]
@@ -1047,11 +1084,12 @@ router.patch(
     const data = bacaPayloadLayanan({
       nama_layanan: lama.nama_layanan,
       deskripsi: lama.deskripsi ?? "",
+      ketentuan: lama.ketentuan ?? "",
+      benefit: lama.benefit ?? "",
       biaya: lama.biaya,
       satuan: lama.satuan ?? "paket",
-      biaya_pertama: lama.biaya_pertama,
       maks_penulis: lama.maks_penulis,
-      termasuk_haki: lama.termasuk_haki,
+      bestseller: lama.bestseller,
       ...req.body,
     });
 
@@ -1070,23 +1108,25 @@ router.patch(
       `UPDATE layanan_penerbitan
        SET nama_layanan = $1::character varying,
            deskripsi = $2::text,
-           biaya = $3::numeric,
-           satuan = $4::character varying,
-           biaya_pertama = $5::numeric,
-           maks_penulis = $6::integer,
-           termasuk_haki = $7::boolean,
-           aktif = $8::boolean,
+           ketentuan = $3::text,
+           benefit = $4::text,
+           biaya = $5::numeric,
+           satuan = $6::character varying,
+           maks_penulis = $7::integer,
+           bestseller = $8::boolean,
+           aktif = $9::boolean,
            updated_at = now()
-       WHERE id_layanan = $9::integer
+       WHERE id_layanan = $10::integer
        RETURNING id_layanan`,
       [
         data.nama,
         data.deskripsi,
+        data.ketentuan,
+        data.benefit,
         data.biaya,
         data.satuan,
-        data.biayaPertama,
         data.maksPenulis,
-        data.termasukHaki,
+        data.bestseller,
         keBoolean(req.body.aktif, true),
         idLayanan,
       ]
@@ -1140,6 +1180,72 @@ router.patch(
     res.json({
       message: `Layanan ${layanan.nama_layanan} ${aktif ? "diaktifkan" : "dinonaktifkan"}`,
       aktif: layanan.aktif,
+    });
+  })
+);
+
+// Ubah urutan layanan dengan menukar posisi satu langkah.
+router.patch(
+  "/layanan/:id/urutan",
+  asyncHandler(async (req, res) => {
+    const idLayanan = keInteger(req.params.id, "ID layanan");
+    const arah = pilihanValid(teks(req.body.arah), ["naik", "turun"], "Arah");
+
+    const semua = await pool.query(
+      "SELECT id_layanan, urutan FROM layanan_penerbitan ORDER BY urutan ASC NULLS LAST, id_layanan ASC"
+    );
+
+    const index = semua.rows.findIndex(
+      (row) => Number(row.id_layanan) === Number(idLayanan)
+    );
+    if (index === -1) throw notFound("Layanan tidak ditemukan");
+
+    const target = arah === "naik" ? index - 1 : index + 1;
+    if (target < 0 || target >= semua.rows.length) {
+      throw badRequest("Layanan sudah berada di posisi paling ujung");
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      // Tulis ulang urutan secara berurutan agar tidak ada nilai ganda.
+      const urutanBaru = [...semua.rows];
+      [urutanBaru[index], urutanBaru[target]] = [urutanBaru[target], urutanBaru[index]];
+
+      for (let i = 0; i < urutanBaru.length; i += 1) {
+        await client.query(
+          "UPDATE layanan_penerbitan SET urutan = $1::integer WHERE id_layanan = $2::integer",
+          [i + 1, urutanBaru[i].id_layanan]
+        );
+      }
+
+      await catatLog(
+        {
+          id_pengguna: req.user.id_pengguna,
+          role: req.user.role,
+          aksi: "Ubah Layanan",
+          objek: "Layanan",
+          detail: `Ubah urutan layanan (${arah})`,
+        },
+        client
+      );
+
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const hasil = await pool.query(
+      `${SELECT_LAYANAN} ORDER BY l.urutan ASC NULLS LAST, l.id_layanan ASC`
+    );
+
+    res.json({
+      message: "Urutan layanan diperbarui",
+      layanan: hasil.rows.map(serializeLayanan),
     });
   })
 );

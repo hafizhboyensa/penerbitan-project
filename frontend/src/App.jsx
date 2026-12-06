@@ -3,6 +3,8 @@ import { useAuth } from "./context/AuthContext";
 import { getHomePath } from "./utils/roles";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+import ScrollToTop from "./components/ScrollToTop";
+import LoadingScreen from "./components/LoadingScreen";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import PenulisLayout from "./components/layout/PenulisLayout";
 import SearchBox from "./components/layout/SearchBox";
@@ -143,7 +145,7 @@ const buildPanelConfig = (role) => ({
 /* ------------------------------------------------------------------ */
 
 const App = () => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   const panelConfig = buildPanelConfig(user?.role);
 
@@ -153,9 +155,21 @@ const App = () => {
 
   return (
     <Router>
+      <ScrollToTop />
       <Routes>
         {/* Publik */}
-        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/"
+          element={
+            loading ? (
+              <LoadingScreen />
+            ) : user ? (
+              <Navigate to={getHomePath(user.role)} replace />
+            ) : (
+              <LandingPage />
+            )
+          }
+        />
         <Route
           path="/login"
           element={user ? <Navigate to={getHomePath(user.role)} replace /> : <LoginPage />}

@@ -23,16 +23,11 @@ router.use(protect, authorize("penulis"));
 
 const STATUS_AWAL = "Naskah Diterima";
 
-const keBoolean = (nilai) =>
-  ["true", "1", "on", "ya"].includes(String(nilai ?? "").toLowerCase());
-
 const hitungTotalBiaya = (layanan, jumlahBab) => {
   const biaya = Number(layanan.biaya ?? 0);
 
   if (layanan.satuan === "bab") {
-    const biayaPertama =
-      layanan.biaya_pertama === null ? biaya : Number(layanan.biaya_pertama);
-    return biayaPertama + Math.max(0, jumlahBab - 1) * biaya;
+    return biaya * Math.max(0, jumlahBab);
   }
 
   return biaya;
@@ -46,8 +41,9 @@ const serializeNaskah = (row) => ({
   tanggal_pesan: row.tanggal_pesan,
   jumlah_penulis: row.jumlah_penulis,
   jumlah_bab: row.jumlah_bab,
-  turnitin_lolos: row.turnitin_lolos,
-  template_penerbit: row.template_penerbit,
+  daftar_penulis: Array.isArray(row.daftar_penulis)
+    ? row.daftar_penulis
+    : [{ nama: "", institusi: row.institusi_asal ?? "" }],
   opsi_haki: row.opsi_haki,
   catatan_penulis: row.catatan_penulis,
   catatan_revisi: row.catatan_revisi,
@@ -60,12 +56,10 @@ const serializeNaskah = (row) => ({
         nama: row.layanan_nama,
         biaya: Number(row.layanan_biaya ?? 0),
         satuan: row.layanan_satuan,
-        biaya_pertama:
-          row.layanan_biaya_pertama === null
-            ? null
-            : Number(row.layanan_biaya_pertama),
+        ketentuan: row.layanan_ketentuan ?? "",
+        benefit: row.layanan_benefit ?? "",
         maks_penulis: row.layanan_maks_penulis,
-        termasuk_haki: row.layanan_termasuk_haki,
+        bestseller: Boolean(row.layanan_bestseller),
       }
     : null,
   status: row.id_status
@@ -91,12 +85,13 @@ const serializeNaskah = (row) => ({
 const SELECT_NASKAH = `
   SELECT n.id_naskah, n.kode_pesanan, n.judul, n.institusi_asal, n.file,
          n.catatan_revisi, n.tanggal_pesan, n.jumlah_penulis, n.jumlah_bab,
-         n.turnitin_lolos, n.template_penerbit, n.opsi_haki, n.catatan_penulis,
+         n.daftar_penulis, n.opsi_haki, n.catatan_penulis,
          n.id_layanan, l.nama_layanan AS layanan_nama,
          l.biaya AS layanan_biaya, l.satuan AS layanan_satuan,
-         l.biaya_pertama AS layanan_biaya_pertama,
+         l.ketentuan AS layanan_ketentuan,
+         l.benefit AS layanan_benefit,
          l.maks_penulis AS layanan_maks_penulis,
-         l.termasuk_haki AS layanan_termasuk_haki,
+         l.bestseller AS layanan_bestseller,
          n.id_status, s.nama_status AS status_nama, s.urutan AS status_urutan,
          p.id_pembayaran, p.status_pembayaran AS pembayaran_status,
          p.jumlah AS pembayaran_jumlah, p.bukti_transfer AS pembayaran_bukti,
@@ -281,27 +276,55 @@ router.post(
 
       const idLayanan = keInteger(req.body.id_layanan, "Paket penerbitan");
       const judul = teks(req.body.judul);
-      const institusi = teks(req.body.institusi_asal);
+      // Institusi asal selalu dari profil akun; nilai dari body diabaikan
+      // agar hanya bisa diubah lewat edit profil.
+      const institusi = teks(req.user.institusi);
       const catatan = teks(req.body.catatan_penulis);
       const bankAsal = teks(req.body.bank_asal);
       const namaPengirim = teks(req.body.nama_pengirim);
-      const jumlahPenulis =
-        req.body.jumlah_penulis === undefined
-          ? 1
-          : keInteger(req.body.jumlah_penulis, "Jumlah penulis");
       let jumlahBab =
         req.body.jumlah_bab === undefined
           ? 1
           : keInteger(req.body.jumlah_bab, "Jumlah bab");
-      const turnitin = keBoolean(req.body.turnitin_lolos);
-      const template = keBoolean(req.body.template_penerbit);
-      const opsiHaki = keBoolean(req.body.opsi_haki);
+
+      // Penulis tambahan (ke-2 dst.) sebagai JSON string pada multipart.
+      // Penulis 1 selalu dari profil akun; body tidak memuatnya.
+      let penulisTambahan = [];
+      const mentahTambahan = req.body.penulis_tambahan;
+      if (mentahTambahan !== undefined && String(mentahTambahan).trim() !== "") {
+        try {
+          penulisTambahan = JSON.parse(mentahTambahan);
+        } catch {
+          throw badRequest("Daftar penulis tambahan tidak valid");
+        }
+      }
+      if (!Array.isArray(penulisTambahan)) {
+        throw badRequest("Daftar penulis tambahan tidak valid");
+      }
+      penulisTambahan = penulisTambahan.map((item, indeks) => {
+        const nomor = indeks + 2;
+        const nama = teks(item?.nama);
+        const institusiPenulis = teks(item?.institusi);
+        if (!nama) throw badRequest(`Nama penulis ke-${nomor} wajib diisi`);
+        if (nama.length > 150) {
+          throw badRequest(`Nama penulis ke-${nomor} maksimal 150 karakter`);
+        }
+        if (!institusiPenulis) {
+          throw badRequest(`Institusi penulis ke-${nomor} wajib diisi`);
+        }
+        if (institusiPenulis.length > 255) {
+          throw badRequest(`Institusi penulis ke-${nomor} maksimal 255 karakter`);
+        }
+        return { nama, institusi: institusiPenulis };
+      });
 
       if (!judul) throw badRequest("Judul naskah wajib diisi");
       if (judul.length > 255) {
         throw badRequest("Judul naskah maksimal 255 karakter");
       }
-      if (!institusi) throw badRequest("Institusi asal wajib diisi");
+      if (!institusi) {
+        throw badRequest("Institusi belum diisi. Lengkapi profil akun terlebih dahulu.");
+      }
       if (institusi.length > 255) {
         throw badRequest("Institusi asal maksimal 255 karakter");
       }
@@ -314,16 +337,12 @@ router.post(
       if (namaPengirim.length > 150) {
         throw badRequest("Nama pengirim maksimal 150 karakter");
       }
-      if (jumlahPenulis < 1 || jumlahPenulis > 100) {
-        throw badRequest("Jumlah penulis tidak valid");
-      }
       if (jumlahBab < 1 || jumlahBab > 100) {
         throw badRequest("Jumlah bab tidak valid");
       }
 
       const layananHasil = await pool.query(
-        `SELECT id_layanan, nama_layanan, biaya, satuan, biaya_pertama,
-                maks_penulis, termasuk_haki
+        `SELECT id_layanan, nama_layanan, biaya, satuan, maks_penulis
          FROM layanan_penerbitan
          WHERE id_layanan = $1::integer AND aktif = true
          LIMIT 1`,
@@ -337,21 +356,18 @@ router.post(
       const layanan = layananHasil.rows[0];
 
       if (layanan.satuan !== "bab") jumlahBab = 1;
-      if (layanan.maks_penulis !== null && jumlahPenulis > layanan.maks_penulis) {
-        throw badRequest(
-          `Paket ${layanan.nama_layanan} maksimal ${layanan.maks_penulis} penulis`
-        );
-      }
 
-      if (layanan.nama_layanan === "Paket Hemat") {
-        if (jumlahPenulis !== 1) {
-          throw badRequest("Paket Hemat hanya untuk 1 penulis");
-        }
-        if (!turnitin || !template) {
-          throw badRequest(
-            "Paket Hemat mewajibkan pernyataan lolos Turnitin dan penggunaan template penerbit"
-          );
-        }
+      // Batas jumlah penulis dari kolom maks_penulis paket terpilih;
+      // nilai kosong dianggap 1 (hanya pemesan).
+      const maksPenulis = layanan.maks_penulis ?? 1;
+      const daftarPenulis = [
+        { nama: teks(req.user.nama_lengkap), institusi },
+        ...penulisTambahan,
+      ];
+      if (daftarPenulis.length > maksPenulis) {
+        throw badRequest(
+          `Paket ${layanan.nama_layanan} maksimal ${maksPenulis} penulis`
+        );
       }
 
       const totalBiaya = hitungTotalBiaya(layanan, jumlahBab);
@@ -381,12 +397,11 @@ router.post(
           `INSERT INTO naskah
              (kode_pesanan, id_penulis, id_layanan, id_status, judul,
               institusi_asal, file, tanggal_pesan, jumlah_penulis, jumlah_bab,
-              turnitin_lolos, template_penerbit, opsi_haki, catatan_penulis, updated_at)
+              daftar_penulis, opsi_haki, catatan_penulis, updated_at)
            VALUES
              ($1::character varying, $2::integer, $3::integer, $4::integer,
               $5::character varying, $6::character varying, $7::character varying,
-              now(), $8::integer, $9::integer, $10::boolean, $11::boolean,
-              $12::boolean, $13::text, now())
+              now(), $8::integer, $9::integer, $10::jsonb, false, $11::text, now())
            RETURNING id_naskah`,
           [
             kodePesanan,
@@ -396,11 +411,9 @@ router.post(
             judul,
             institusi,
             fileNaskah,
-            jumlahPenulis,
+            daftarPenulis.length,
             jumlahBab,
-            turnitin,
-            template,
-            opsiHaki,
+            JSON.stringify(daftarPenulis),
             catatan || null,
           ]
         );

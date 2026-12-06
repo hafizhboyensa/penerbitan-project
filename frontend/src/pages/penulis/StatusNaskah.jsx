@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
-import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
+import { StatusBadge } from "../../components/ui/Badge";
 import {
   IconEye,
   IconFileText,
@@ -14,15 +14,6 @@ import { formatShortDate } from "../../lib/format";
 import { hitungTahap, labelPembayaran, statusPipeline } from "../../lib/penulis";
 
 const SEMUA = "Semua";
-
-const WARNA_STATUS = {
-  "Naskah Diterima": "bg-blue-500",
-  "Proses Editing": "bg-violet-500",
-  "Pengajuan ISBN": "bg-orange-500",
-  "Proses Cetak": "bg-teal-500",
-  Terbit: "bg-emerald-500",
-  "Perlu Revisi": "bg-red-500",
-};
 
 const StatusNaskah = () => {
   const navigate = useNavigate();
@@ -238,7 +229,9 @@ const StatusNaskah = () => {
                             key={tahap.id_status}
                             className={`h-1.5 w-5 rounded-full ${
                               i < item.tahap
-                                ? WARNA_STATUS[item.status] ?? "bg-navy-600"
+                                ? item.status === "Perlu Revisi"
+                                  ? "bg-red-500"
+                                  : "bg-blue-500"
                                 : "bg-slate-200"
                             }`}
                           />
@@ -246,16 +239,30 @@ const StatusNaskah = () => {
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <PaketBadge paket={item.paket} />
+                      <span className="text-sm text-ink">{item.paket}</span>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
                       {item.tanggal}
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge status={item.status} />
+                      <StatusBadge
+                        status={item.status}
+                        dot={false}
+                        variant={item.status === "Perlu Revisi" ? "red" : "blue"}
+                      />
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge status={item.pembayaran} />
+                      <StatusBadge
+                        status={item.pembayaran}
+                        dot={false}
+                        variant={
+                          item.pembayaran === "Ditolak"
+                            ? "red"
+                            : item.pembayaran === "Menunggu"
+                              ? "slate"
+                              : "blue"
+                        }
+                      />
                     </td>
                     <td className="px-5 py-4 text-right">
                       <button

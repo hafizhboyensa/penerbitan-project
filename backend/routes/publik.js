@@ -11,8 +11,8 @@ router.get(
   "/layanan",
   asyncHandler(async (req, res) => {
     const hasil = await pool.query(
-      `SELECT id_layanan, nama_layanan, deskripsi, biaya, satuan,
-              biaya_pertama, maks_penulis, termasuk_haki, urutan
+      `SELECT id_layanan, nama_layanan, deskripsi, ketentuan, benefit, biaya, satuan,
+              maks_penulis, bestseller, urutan
        FROM layanan_penerbitan
        WHERE aktif = true
        ORDER BY COALESCE(urutan, 999), id_layanan`
@@ -23,12 +23,12 @@ router.get(
         id_layanan: row.id_layanan,
         nama_layanan: row.nama_layanan,
         deskripsi: row.deskripsi,
+        ketentuan: row.ketentuan ?? "",
+        benefit: row.benefit ?? "",
         biaya: Number(row.biaya ?? 0),
         satuan: row.satuan ?? "paket",
-        biaya_pertama:
-          row.biaya_pertama === null ? null : Number(row.biaya_pertama),
         maks_penulis: row.maks_penulis,
-        termasuk_haki: row.termasuk_haki,
+        bestseller: Boolean(row.bestseller),
         urutan: row.urutan,
       })),
     });

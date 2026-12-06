@@ -19,6 +19,15 @@ export const naskahKeUI = (item) => ({
   kode: item.kode_pesanan ?? "—",
   judul: item.judul ?? "—",
   penulis: item.penulis?.nama ?? "—",
+  daftarPenulis:
+    Array.isArray(item.daftar_penulis) && item.daftar_penulis.length > 0
+      ? item.daftar_penulis
+      : [
+          {
+            nama: item.penulis?.nama ?? "—",
+            institusi: item.institusi_asal || item.penulis?.institusi || "",
+          },
+        ],
   institusi: item.penulis?.institusi || item.institusi_asal || "—",
   email: item.penulis?.email ?? "",
   kontak: item.penulis?.no_kontak ?? "",
@@ -31,7 +40,7 @@ export const naskahKeUI = (item) => ({
   pembayaran: labelPembayaran(item.pembayaran?.status),
   statusPembayaran: item.pembayaran?.status ?? null,
   jumlahBayar: item.pembayaran?.jumlah ?? 0,
-  jumlahPenulis: item.jumlah_penulis ?? 1,
+  jumlahPenulis: item.daftar_penulis?.length || item.jumlah_penulis || 1,
   jumlahBab: item.jumlah_bab ?? 1,
   catatanRevisi: item.catatan_revisi ?? "",
   catatanPenulis: item.catatan_penulis ?? "",
@@ -66,9 +75,10 @@ export const layananKeUI = (item) => ({
   deskripsi: item.deskripsi ?? "",
   biaya: item.biaya ?? 0,
   satuan: item.satuan ?? "paket",
-  biayaPertama: item.biaya_pertama,
+  ketentuan: item.ketentuan ?? "",
+  benefit: item.benefit ?? "",
   maksPenulis: item.maks_penulis,
-  termasukHaki: Boolean(item.termasuk_haki),
+  bestseller: Boolean(item.bestseller),
   dipakai: item.dipakai ?? 0,
   status: item.aktif ? "Aktif" : "Nonaktif",
   aktif: Boolean(item.aktif),

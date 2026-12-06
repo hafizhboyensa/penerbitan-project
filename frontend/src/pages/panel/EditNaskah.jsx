@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
-import { IconChevronLeft } from "../../components/icons";
+import { IconChevronLeft, IconPlus, IconTrash } from "../../components/icons";
 import api, { getErrorMessage } from "../../lib/api";
 import { naskahKeUI } from "../../lib/admin";
 
@@ -16,8 +16,7 @@ const EditNaskah = () => {
   const [error, setError] = useState("");
 
   const [judul, setJudul] = useState("");
-  const [institusiAsal, setInstitusiAsal] = useState("");
-  const [jumlahPenulis, setJumlahPenulis] = useState(1);
+  const [daftarPenulis, setDaftarPenulis] = useState([{ nama: "", institusi: "" }]);
   const [jumlahBab, setJumlahBab] = useState(1);
 
   const muat = useCallback(async () => {
@@ -36,8 +35,12 @@ const EditNaskah = () => {
 
       setNaskah(naskahItem);
       setJudul(naskahItem.judul);
-      setInstitusiAsal(naskahItem.institusi || "");
-      setJumlahPenulis(naskahItem.jumlahPenulis);
+      setDaftarPenulis(
+        (naskahItem.daftarPenulis ?? []).map((p) => ({
+          nama: p.nama ?? "",
+          institusi: p.institusi ?? "",
+        }))
+      );
       setJumlahBab(naskahItem.jumlahBab);
     } catch (err) {
       setError(getErrorMessage(err, "Gagal memuat data naskah."));
@@ -50,9 +53,32 @@ const EditNaskah = () => {
     muat();
   }, [muat]);
 
+  const tambahBarisPenulis = () => {
+    if (daftarPenulis.length >= 20) return;
+    setDaftarPenulis((prev) => [...prev, { nama: "", institusi: "" }]);
+  };
+
+  const hapusBarisPenulis = (indeks) =>
+    setDaftarPenulis((prev) => prev.filter((_, i) => i !== indeks));
+
+  const ubahPenulis = (indeks, field, value) =>
+    setDaftarPenulis((prev) =>
+      prev.map((p, i) => (i === indeks ? { ...p, [field]: value } : p))
+    );
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (menyimpan) return;
+
+    const daftarBersih = daftarPenulis.map((p) => ({
+      nama: p.nama.trim(),
+      institusi: p.institusi.trim(),
+    }));
+    const kosong = daftarBersih.findIndex((p) => !p.nama);
+    if (kosong >= 0) {
+      setError(`Nama penulis ke-${kosong + 1} wajib diisi.`);
+      return;
+    }
 
     setMenyimpan(true);
     setError("");
@@ -60,8 +86,7 @@ const EditNaskah = () => {
     try {
       await api.patch(`/admin/naskah/${id}`, {
         judul,
-        institusi_asal: institusiAsal,
-        jumlah_penulis: jumlahPenulis,
+        daftar_penulis: daftarBersih,
         jumlah_bab: jumlahBab,
       });
       navigate(`/panel/naskah/${id}`);
@@ -147,56 +172,85 @@ const EditNaskah = () => {
             <p className="field-hint">Maksimal 255 karakter</p>
           </div>
 
-          <div>
-            <label htmlFor="institusi-asal" className="label">
-              Institusi Asal
-            </label>
-            <input
-              id="institusi-asal"
-              type="text"
-              value={institusiAsal}
-              onChange={(e) => setInstitusiAsal(e.target.value)}
-              maxLength={255}
-              className="input"
-              placeholder="Institusi asal naskah (opsional)"
-            />
-            <p className="field-hint">Maksimal 255 karakter</p>
+          <div className="space-y-3">
+            {daftarPenulis.map((p, idx) => (
+              <div key={idx} className="space-y-3 rounded-xl border border-line p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-ink">Penulis {idx + 1}</p>
+                  <div className="flex items-center gap-2">
+                    {idx === daftarPenulis.length - 1 && daftarPenulis.length < 20 && (
+                      <button
+                        type="button"
+                        onClick={tambahBarisPenulis}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-navy-700 transition hover:border-amber-400 hover:text-amber-600"
+                        aria-label="Tambah penulis"
+                        title="Tambah penulis"
+                      >
+                        <IconPlus className="h-4 w-4" />
+                      </button>
+                    )}
+                    {daftarPenulis.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => hapusBarisPenulis(idx)}
+                        className="flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                        aria-label={`Hapus penulis ${idx + 1}`}
+                      >
+                        <IconTrash className="h-4 w-4" />
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={`nama-penulis-${idx + 1}`} className="label">
+                      Nama Penulis <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id={`nama-penulis-${idx + 1}`}
+                      type="text"
+                      value={p.nama}
+                      onChange={(e) => ubahPenulis(idx, "nama", e.target.value)}
+                      maxLength={150}
+                      className="input"
+                      placeholder="Nama penulis"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`institusi-penulis-${idx + 1}`} className="label">
+                      Institusi
+                    </label>
+                    <input
+                      id={`institusi-penulis-${idx + 1}`}
+                      type="text"
+                      value={p.institusi}
+                      onChange={(e) => ubahPenulis(idx, "institusi", e.target.value)}
+                      maxLength={255}
+                      className="input"
+                      placeholder="Institusi penulis (opsional)"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="jumlah-penulis" className="label">
-                Jumlah Penulis <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="jumlah-penulis"
-                type="number"
-                value={jumlahPenulis}
-                onChange={(e) => setJumlahPenulis(Number(e.target.value))}
-                required
-                min={1}
-                max={20}
-                className="input"
-              />
-              <p className="field-hint">Antara 1 dan 20 penulis</p>
-            </div>
-
-            <div>
-              <label htmlFor="jumlah-bab" className="label">
-                Jumlah Bab <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="jumlah-bab"
-                type="number"
-                value={jumlahBab}
-                onChange={(e) => setJumlahBab(Number(e.target.value))}
-                required
-                min={1}
-                max={50}
-                className="input"
-              />
-              <p className="field-hint">Antara 1 dan 50 bab</p>
-            </div>
+          <div>
+            <label htmlFor="jumlah-bab" className="label">
+              Jumlah Bab <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="jumlah-bab"
+              type="number"
+              value={jumlahBab}
+              onChange={(e) => setJumlahBab(Number(e.target.value))}
+              required
+              min={1}
+              max={50}
+              className="input"
+            />
+            <p className="field-hint">Antara 1 dan 50 bab</p>
           </div>
 
           <div className="flex flex-col gap-2 border-t border-line pt-5 sm:flex-row">
