@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import Badge from "../../components/ui/Badge";
 import { IconEye, IconMail, IconCheckCircle } from "../../components/icons";
 import api, { getErrorMessage } from "../../lib/api";
@@ -31,6 +32,7 @@ const NotifikasiEmail = () => {
   const [error, setError] = useState("");
   const [pesan, setPesan] = useState("");
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
   const [pratinjau, setPratinjau] = useState(false);
   const isiRef = useRef(null);
 
@@ -85,11 +87,17 @@ const NotifikasiEmail = () => {
     setPesan("");
   };
 
-  const simpan = async () => {
+  const mintaSimpan = () => {
     if (!aktif || menyimpan) return;
 
     if (!draft.subjek.trim()) return setError("Subjek template wajib diisi.");
     if (!draft.isi.trim()) return setError("Isi template wajib diisi.");
+
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (!aktif || menyimpan) return;
 
     setMenyimpan(true);
     setError("");
@@ -105,6 +113,7 @@ const NotifikasiEmail = () => {
       setError(getErrorMessage(err, "Gagal menyimpan template."));
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -287,7 +296,7 @@ const NotifikasiEmail = () => {
               </button>
               <button
                 type="button"
-                onClick={simpan}
+                onClick={mintaSimpan}
                 disabled={menyimpan || !kotor}
                 className="btn-primary"
               >
@@ -331,6 +340,13 @@ const NotifikasiEmail = () => {
           saat email dikirim.
         </p>
       </Modal>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+      />
     </div>
   );
 };

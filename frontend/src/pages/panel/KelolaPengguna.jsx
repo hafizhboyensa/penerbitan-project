@@ -3,6 +3,7 @@ import api, { getErrorMessage } from "../../lib/api";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import Pagination from "../../components/ui/Pagination";
 import { RoleBadge, StatusBadge } from "../../components/ui/Badge";
 import { IconEye, IconSearch } from "../../components/icons";
@@ -37,6 +38,7 @@ const KelolaPengguna = () => {
   const [formError, setFormError] = useState("");
   const [edit, setEdit] = useState({ role: "penulis", status: "Aktif" });
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   const muat = useCallback(async () => {
     setLoading(true);
@@ -95,8 +97,15 @@ const KelolaPengguna = () => {
     setModal({ mode: "detail", user });
   };
 
-  const simpanDetail = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
+    if (menyimpan) return;
+
+    setFormError("");
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
     if (menyimpan) return;
 
     setFormError("");
@@ -113,6 +122,7 @@ const KelolaPengguna = () => {
       setFormError(getErrorMessage(err, "Gagal menyimpan perubahan pengguna."));
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -296,7 +306,7 @@ const KelolaPengguna = () => {
 
       <Modal
         open={modal?.mode === "detail"}
-        onClose={() => setModal(null)}
+        onClose={() => !konfirmasiSimpan && !menyimpan && setModal(null)}
         title={modal?.user?.nama_lengkap}
         subtitle={modal?.user?.email}
         footer={
@@ -318,7 +328,7 @@ const KelolaPengguna = () => {
         }
       >
         {modal?.user && (
-          <form id="form-detail-pengguna" onSubmit={simpanDetail} className="space-y-4">
+          <form id="form-detail-pengguna" onSubmit={mintaSimpan} className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border border-line bg-slate-50/70 px-4 py-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-sm font-semibold text-amber-700">
                 {initials(modal.user.nama_lengkap)}
@@ -394,6 +404,13 @@ const KelolaPengguna = () => {
           </form>
         )}
       </Modal>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import { StatusBadge } from "../../components/ui/Badge";
 import {
   IconCheckCircle,
@@ -41,6 +42,7 @@ const LayananPenerbitan = () => {
   const [formError, setFormError] = useState("");
   const [hapus, setHapus] = useState(null);
   const [memproses, setMemproses] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   const muat = useCallback(async () => {
     setMemuat(true);
@@ -104,13 +106,20 @@ const LayananPenerbitan = () => {
     aktif: form.status === "Aktif",
   });
 
-  const simpan = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     if (memproses) return;
 
     if (!form.nama.trim()) return setFormError("Nama layanan wajib diisi.");
     if (!form.biaya || Number(form.biaya) <= 0)
       return setFormError("Biaya layanan harus lebih dari 0.");
+
+    setFormError("");
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (memproses) return;
 
     setFormError("");
     setMemproses(true);
@@ -128,6 +137,7 @@ const LayananPenerbitan = () => {
       setFormError(getErrorMessage(err, "Gagal menyimpan layanan."));
     } finally {
       setMemproses(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -361,7 +371,7 @@ const LayananPenerbitan = () => {
 
       <Modal
         open={Boolean(modal)}
-        onClose={() => setModal(null)}
+        onClose={() => !konfirmasiSimpan && !memproses && setModal(null)}
         title={modal?.mode === "edit" ? "Edit Layanan" : "Tambah Layanan"}
         subtitle="Perubahan langsung tersimpan ke server."
         footer={
@@ -380,7 +390,7 @@ const LayananPenerbitan = () => {
           </div>
         }
       >
-        <form id="form-layanan" onSubmit={simpan} className="space-y-4">
+        <form id="form-layanan" onSubmit={mintaSimpan} className="space-y-4">
           <div>
             <label htmlFor="layanan-nama" className="label">
               Nama Layanan
@@ -546,6 +556,13 @@ const LayananPenerbitan = () => {
           muncul pada pilihan paket penulis.
         </p>
       </Modal>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !memproses && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={memproses}
+      />
     </div>
   );
 };

@@ -13,7 +13,8 @@ export const protect = async (req, res, next) => {
     const decoded = jwt.verify(token, env.jwtSecret);
 
     const user = await pool.query(
-      `SELECT id_pengguna, nama_lengkap, email, no_kontak, role, institusi, aktif, created_at
+      `SELECT id_pengguna, nama_lengkap, email, no_kontak, role, institusi, aktif, created_at,
+              (password IS NOT NULL) AS punya_sandi
        FROM pengguna
        WHERE id_pengguna = $1`,
       [decoded.id_pengguna]

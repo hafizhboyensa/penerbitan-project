@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import {
   IconCheckCircle,
   IconRefresh,
@@ -44,6 +45,7 @@ const PengaturanSistem = () => {
   const [error, setError] = useState("");
   const [pesan, setPesan] = useState("");
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   const [logoUrl, setLogoUrl] = useState(null);
   const [logoFile, setLogoFile] = useState(null);
@@ -144,12 +146,18 @@ const PengaturanSistem = () => {
     setError("");
   };
 
-  const simpan = async () => {
+  const mintaSimpan = () => {
     if (menyimpan) return;
 
     if (!draft.namaCV.trim()) return setError("Nama CV wajib diisi.");
     if (!draft.email.trim()) return setError("Email resmi wajib diisi.");
     if (!draft.rekening.trim()) return setError("Nomor rekening wajib diisi.");
+
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (menyimpan) return;
 
     setMenyimpan(true);
     setError("");
@@ -181,6 +189,7 @@ const PengaturanSistem = () => {
       setError(getErrorMessage(err, "Gagal menyimpan pengaturan."));
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -548,7 +557,7 @@ const PengaturanSistem = () => {
               </button>
               <button
                 type="button"
-                onClick={simpan}
+                onClick={mintaSimpan}
                 disabled={!kotor || menyimpan}
                 className="btn-primary"
               >
@@ -559,6 +568,14 @@ const PengaturanSistem = () => {
           </div>
         </Card>
       )}
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+        labelTombol="Simpan Pengaturan"
+      />
     </div>
   );
 };

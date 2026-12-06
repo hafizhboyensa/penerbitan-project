@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
 import {
   IconChevronLeft,
@@ -31,6 +32,7 @@ const DetailNaskah = () => {
 
   const [editStatus, setEditStatus] = useState("");
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
   const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
 
   const bolehHapus = user?.role === "super_admin";
@@ -116,7 +118,7 @@ const DetailNaskah = () => {
     }
   };
 
-  const simpanStatus = async () => {
+  const mintaSimpanStatus = () => {
     if (!naskah || menyimpan || terkunci) return;
 
     const target = statusList.find((s) => s.nama === editStatus);
@@ -126,6 +128,15 @@ const DetailNaskah = () => {
       setPesan("Status tidak berubah.");
       return;
     }
+
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpanStatus = async () => {
+    if (!naskah || menyimpan || terkunci) return;
+
+    const target = statusList.find((s) => s.nama === editStatus);
+    if (!target) return setError("Status tidak valid.");
 
     setMenyimpan(true);
     setError("");
@@ -140,6 +151,7 @@ const DetailNaskah = () => {
       setError(getErrorMessage(err, "Gagal mengubah status naskah."));
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -458,7 +470,7 @@ const DetailNaskah = () => {
                 )}
                 <button
                   type="button"
-                  onClick={simpanStatus}
+                  onClick={mintaSimpanStatus}
                   disabled={menyimpan || terkunci}
                   className="btn-primary"
                 >
@@ -539,6 +551,13 @@ const DetailNaskah = () => {
           )}
         </>
       )}
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpanStatus}
+        memuat={menyimpan}
+      />
     </div>
   );
 };

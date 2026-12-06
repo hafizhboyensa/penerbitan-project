@@ -46,9 +46,12 @@ export const AuthProvider = ({ children }) => {
     try {
       await api.post("/auth/logout");
     } catch {
-      // Sesi lokal tetap dibersihkan walau permintaan ke server gagal.
+      // Tetap ke landing page walau permintaan ke server gagal.
     } finally {
-      setUser(null);
+      // Reload penuh ke landing page tanpa setUser(null) lebih dulu:
+      // state auth di-reset saat aplikasi dimuat ulang, sehingga guard
+      // rute terproteksi tidak sempat me-render halaman login.
+      window.location.replace("/");
     }
   }, []);
 

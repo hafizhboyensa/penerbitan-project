@@ -88,6 +88,7 @@ const RingkasanBaris = ({ label, value }) => (
 const PesanNaskah = () => {
   const { user } = useAuth();
 
+  // Form selalu mulai kosong tiap halaman dimuat (termasuk refresh).
   const [langkah, setLangkah] = useState(1);
   const [paketList, setPaketList] = useState([]);
   const [memuatPaket, setMemuatPaket] = useState(true);
@@ -113,6 +114,13 @@ const PesanNaskah = () => {
   useEffect(() => {
     let aktif = true;
 
+    // Bersihkan draf versi lama bila masih tersimpan di tab ini.
+    try {
+      sessionStorage.removeItem("pesan_naskah_draf");
+    } catch {
+      // Abaikan bila storage tidak tersedia.
+    }
+
     Promise.all([
       api.get("/layanan"),
       api.get("/pengaturan").catch(() => ({ data: { pengaturan: {} } })),
@@ -133,6 +141,23 @@ const PesanNaskah = () => {
       aktif = false;
     };
   }, []);
+
+  // Paket terpilih sudah tidak tersedia (mis. dihapus admin): bersih, mulai langkah 1.
+  useEffect(() => {
+    if (memuatPaket || paketId == null) return;
+    if (!paketList.some((p) => p.id === paketId)) {
+      setPaketId(null);
+      setLangkah(1);
+      setPenulisTambahan([]);
+      setForm((prev) => ({
+        ...prev,
+        judul: "",
+        jumlahBab: "1",
+        catatan: "",
+        bankAsal: "",
+      }));
+    }
+  }, [memuatPaket, paketList, paketId]);
 
   const paket = paketList.find((p) => p.id === paketId) ?? null;
   const total = paket
@@ -196,6 +221,7 @@ const PesanNaskah = () => {
   const keLangkah = (nomor) => {
     setError("");
     setLangkah(nomor);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   };
 
   const lanjut = () => {
@@ -203,7 +229,7 @@ const PesanNaskah = () => {
 
     if (langkah === 1) {
       if (!paket) return setError("Pilih paket penerbitan terlebih dahulu.");
-      setLangkah(2);
+      keLangkah(2);
       return;
     }
 
@@ -219,19 +245,19 @@ const PesanNaskah = () => {
       }
       if (penulisTambahan.length + 1 > maksPenulisPaket)
         return setError(`Paket ini maksimal ${maksPenulisPaket} penulis.`);
-      setLangkah(3);
+      keLangkah(3);
       return;
     }
 
     if (langkah === 3) {
       if (!berkas.naskah) return setError("Unggah berkas naskah terlebih dahulu.");
-      setLangkah(4);
+      keLangkah(4);
       return;
     }
 
     if (langkah === 4) {
       if (!berkas.bukti) return setError("Unggah bukti pembayaran terlebih dahulu.");
-      setLangkah(5);
+      keLangkah(5);
     }
   };
 
@@ -263,7 +289,7 @@ const PesanNaskah = () => {
       const res = await api.post("/penulis/naskah", data);
       setSelesai(res.data.naskah);
       setBerkas({ naskah: null, bukti: null });
-      setLangkah(1);
+      keLangkah(1);
       setError("");
     } catch (err) {
       setError(getErrorMessage(err, "Gagal mengirim pesanan. Silakan coba lagi."));
@@ -282,6 +308,7 @@ const PesanNaskah = () => {
       jumlahBab: "1",
       catatan: "",
       bankAsal: "",
+      namaPengirim: user?.nama_lengkap ?? "",
     }));
     setError("");
   };

@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import {
   IconAlert,
   IconCheckCircle,
   IconChevronLeft,
   IconEye,
   IconEyeOff,
-  IconLock,
 } from "../../components/icons";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/api";
@@ -51,8 +51,9 @@ const UbahKataSandi = () => {
   const [lihat, setLihat] = useState(false);
   const [pesan, setPesan] = useState({ jenis: "", teks: "" });
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
-  const simpan = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     setPesan({ jenis: "", teks: "" });
 
@@ -69,19 +70,23 @@ const UbahKataSandi = () => {
       return;
     }
 
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (menyimpan) return;
     setMenyimpan(true);
     try {
       await changePassword({
         password_lama: form.lama,
         password_baru: form.baru,
       });
-      setPesan({ jenis: "sukses", teks: "Kata sandi berhasil diubah." });
-      setForm({ lama: "", baru: "", konfirmasi: "" });
-      setTimeout(() => navigate("/penulis/profil"), 1500);
+      navigate("/penulis/profil");
     } catch (err) {
       setPesan({ jenis: "error", teks: getErrorMessage(err, "Gagal mengubah kata sandi.") });
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -98,7 +103,7 @@ const UbahKataSandi = () => {
       </div>
 
       <Card>
-        <form onSubmit={simpan} className="max-w-xl space-y-5 px-5 py-6 sm:px-6">
+        <form onSubmit={mintaSimpan} className="space-y-5 px-5 py-6 sm:px-6">
           <SandiInput
             id="lama"
             label="Kata Sandi Lama"
@@ -149,24 +154,25 @@ const UbahKataSandi = () => {
             </div>
           )}
 
-          <div className="flex pt-2">
+          <div className="flex justify-end pt-2">
             <button
               type="submit"
               className="btn-primary w-full sm:w-auto"
               disabled={menyimpan}
             >
-              {menyimpan ? (
-                "Menyimpan…"
-              ) : (
-                <>
-                  <IconLock className="h-4 w-4" />
-                  Simpan Kata Sandi
-                </>
-              )}
+              {menyimpan ? "Menyimpan…" : "Simpan Kata Sandi"}
             </button>
           </div>
         </form>
       </Card>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+        isi="Simpan kata sandi baru ini? Kata sandi lama tidak lagi berlaku setelah disimpan."
+      />
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { PublicAuthFooter } from "../../components/layout/PublicFooter";
 import { useAuth } from "../../context/AuthContext";
 import api, { getErrorMessage } from "../../lib/api";
 import { getHomePath } from "../../utils/roles";
+import { IconChevronLeft } from "../../components/icons";
 
 export default function VerifikasiPage() {
   const [searchParams] = useSearchParams();
@@ -291,11 +292,9 @@ export default function VerifikasiPage() {
                     setSuccessMsg("");
                     resetOtp();
                   }}
-                  className="mt-0.5 w-10 h-10 shrink-0 flex items-center justify-center rounded-full border border-slate-200 hover:bg-slate-50 transition cursor-pointer"
+                  className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-line bg-white text-muted hover:text-navy-700 hover:shadow-sm transition cursor-pointer"
                 >
-                  <svg viewBox="0 0 20 20" fill="none" className="w-5 h-5" aria-hidden="true">
-                    <path d="M12.5 3.75L6.25 10l6.25 6.25" stroke="#1E3A5F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
+                  <IconChevronLeft className="h-5 w-5" />
                 </button>
                 <div>
                   <h1 className="text-[#0F172B] text-2xl font-bold leading-tight">

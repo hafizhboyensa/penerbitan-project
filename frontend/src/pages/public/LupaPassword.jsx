@@ -4,9 +4,10 @@ import { PublicAuthNavbar } from "../../components/layout/PublicNavbar";
 import { PublicAuthFooter } from "../../components/layout/PublicFooter";
 import api, { getErrorMessage } from "../../lib/api";
 import { deteksiIdentifier } from "../../lib/validasi";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import {
-  IconArrowLeft,
   IconCheckCircle,
+  IconChevronLeft,
   IconEye,
   IconEyeOff,
 } from "../../components/icons";
@@ -42,9 +43,9 @@ const TombolBackIkon = ({ onClick, label }) => (
     aria-label={label}
     title={label}
     onClick={onClick}
-    className="mt-0.5 w-10 h-10 shrink-0 flex items-center justify-center rounded-full border border-slate-200 text-[#1E3A5F] hover:bg-slate-50 transition cursor-pointer"
+    className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-line bg-white text-muted hover:text-navy-700 hover:shadow-sm transition cursor-pointer"
   >
-    <IconArrowLeft className="h-5 w-5" />
+    <IconChevronLeft className="h-5 w-5" />
   </button>
 );
 
@@ -77,6 +78,7 @@ export default function LupaPassword() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   const [expiraAt, setExpiraAt] = useState(null); // timestamp ms kode sudah kedaluwarsa
   const [masaNow, setMasaNow] = useState(0); // tick counter tiap detik
@@ -189,7 +191,7 @@ export default function LupaPassword() {
     setLangkah(LANGKAH.SANDI);
   };
 
-  const handleSimpan = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     setError("");
 
@@ -207,6 +209,11 @@ export default function LupaPassword() {
       return;
     }
 
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (loading) return;
     setLoading(true);
     try {
       await api.post("/auth/reset-password", {
@@ -223,6 +230,7 @@ export default function LupaPassword() {
       setError(getErrorMessage(err, "Gagal memperbarui kata sandi."));
     } finally {
       setLoading(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -431,7 +439,7 @@ export default function LupaPassword() {
                 </div>
               </div>
 
-              <form onSubmit={handleSimpan} className="mt-6 space-y-5">
+              <form onSubmit={mintaSimpan} className="mt-6 space-y-5">
                 <PesanError pesan={error} />
 
                 <div>
@@ -540,6 +548,14 @@ export default function LupaPassword() {
           )}
         </div>
       </main>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !loading && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={loading}
+        isi="Simpan kata sandi baru ini? Kata sandi lama tidak lagi berlaku setelah disimpan."
+      />
 
       <PublicAuthFooter className="relative z-10" />
     </div>

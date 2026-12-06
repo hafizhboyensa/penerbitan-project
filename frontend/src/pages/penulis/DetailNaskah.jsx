@@ -91,11 +91,9 @@ const DetailNaskah = () => {
       aria-label="Kembali"
       title="Kembali"
       onClick={() => navigate("/penulis/status")}
-      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 transition hover:bg-slate-50"
+      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-muted transition hover:text-navy-700 hover:shadow-sm"
     >
-      <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
-        <path d="M12.5 3.75L6.25 10l6.25 6.25" stroke="#1E3A5F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <IconChevronLeft className="h-5 w-5" />
     </button>
   );
 

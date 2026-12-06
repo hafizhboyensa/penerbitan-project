@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card, { CardHeader } from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import {
   IconAlert,
   IconChevronDown,
@@ -26,6 +27,7 @@ const StatusNaskahPanel = () => {
   const [formError, setFormError] = useState("");
   const [hapus, setHapus] = useState(null);
   const [memproses, setMemproses] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   const muat = useCallback(async () => {
     setMemuat(true);
@@ -62,10 +64,17 @@ const StatusNaskahPanel = () => {
     setModal({ mode: "edit", item });
   };
 
-  const simpan = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     if (memproses) return;
     if (!form.nama.trim()) return setFormError("Nama status wajib diisi.");
+
+    setFormError("");
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (memproses) return;
 
     setFormError("");
     setMemproses(true);
@@ -89,6 +98,7 @@ const StatusNaskahPanel = () => {
       setFormError(getErrorMessage(err, "Gagal menyimpan status."));
     } finally {
       setMemproses(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -334,7 +344,7 @@ const StatusNaskahPanel = () => {
 
       <Modal
         open={Boolean(modal)}
-        onClose={() => setModal(null)}
+        onClose={() => !konfirmasiSimpan && !memproses && setModal(null)}
         title={modal?.mode === "edit" ? "Edit Status" : "Tambah Status"}
         subtitle="Perubahan langsung tersimpan ke server."
         footer={
@@ -353,7 +363,7 @@ const StatusNaskahPanel = () => {
           </div>
         }
       >
-        <form id="form-status" onSubmit={simpan} className="space-y-4">
+        <form id="form-status" onSubmit={mintaSimpan} className="space-y-4">
           <div>
             <label htmlFor="status-nama" className="label">
               Nama Status
@@ -423,6 +433,13 @@ const StatusNaskahPanel = () => {
           pada pilihan override di halaman Kelola Naskah.
         </p>
       </Modal>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !memproses && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={memproses}
+      />
     </div>
   );
 };

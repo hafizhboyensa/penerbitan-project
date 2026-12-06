@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import { IconChevronLeft, IconPlus, IconTrash } from "../../components/icons";
 import api, { getErrorMessage } from "../../lib/api";
 import { naskahKeUI } from "../../lib/admin";
@@ -13,6 +14,7 @@ const EditNaskah = () => {
   const [naskah, setNaskah] = useState(null);
   const [memuat, setMemuat] = useState(true);
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
   const [error, setError] = useState("");
 
   const [judul, setJudul] = useState("");
@@ -66,7 +68,7 @@ const EditNaskah = () => {
       prev.map((p, i) => (i === indeks ? { ...p, [field]: value } : p))
     );
 
-  const handleSubmit = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     if (menyimpan) return;
 
@@ -79,6 +81,17 @@ const EditNaskah = () => {
       setError(`Nama penulis ke-${kosong + 1} wajib diisi.`);
       return;
     }
+
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (menyimpan) return;
+
+    const daftarBersih = daftarPenulis.map((p) => ({
+      nama: p.nama.trim(),
+      institusi: p.institusi.trim(),
+    }));
 
     setMenyimpan(true);
     setError("");
@@ -93,6 +106,8 @@ const EditNaskah = () => {
     } catch (err) {
       setError(getErrorMessage(err, "Gagal menyimpan perubahan."));
       setMenyimpan(false);
+    } finally {
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -154,7 +169,7 @@ const EditNaskah = () => {
           <p className="card-subtitle">Ubah informasi dasar naskah</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 px-5 py-5">
+        <form onSubmit={mintaSimpan} className="space-y-5 px-5 py-5">
           <div>
             <label htmlFor="judul" className="label">
               Judul Naskah <span className="text-red-500">*</span>
@@ -268,6 +283,13 @@ const EditNaskah = () => {
           </div>
         </form>
       </Card>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+      />
     </div>
   );
 };

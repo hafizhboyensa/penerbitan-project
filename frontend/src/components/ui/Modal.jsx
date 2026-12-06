@@ -4,7 +4,7 @@ import { IconX } from "../icons";
 /**
  * Modal ringkas: tutup lewat tombol, klik latar, atau tombol Escape.
  */
-const Modal = ({ open, onClose, title, subtitle, children, footer, size = "md" }) => {
+const Modal = ({ open, onClose, title, subtitle, children, footer, size = "md", kelasZ = "z-[60]" }) => {
   useEffect(() => {
     if (!open) return;
     const handler = (e) => {
@@ -21,7 +21,7 @@ const Modal = ({ open, onClose, title, subtitle, children, footer, size = "md" }
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
+      className={`fixed inset-0 ${kelasZ} flex items-end justify-center sm:items-center sm:p-4`}
     >
       <div className="absolute inset-0 bg-navy-950/50" onClick={onClose} />
 

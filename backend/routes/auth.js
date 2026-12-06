@@ -22,7 +22,8 @@ import {
 const router = express.Router();
 
 const USER_PUBLIK = `
-  id_pengguna, nama_lengkap, email, no_kontak, role, institusi, aktif, created_at
+  id_pengguna, nama_lengkap, email, no_kontak, role, institusi, aktif, created_at,
+  (password IS NOT NULL) AS punya_sandi
 `;
 const USER_LOGIN = `${USER_PUBLIK}, password`;
 
@@ -49,6 +50,7 @@ const serializeUser = (row) => ({
   role: row.role,
   institusi: row.institusi ?? null,
   aktif: row.aktif !== false,
+  akun_google: row.punya_sandi === false,
   created_at: row.created_at,
 });
 
@@ -388,6 +390,36 @@ router.put(
     }
     if (institusi.length > 255) throw badRequest("Institusi maksimal 255 karakter");
 
+    // Ganti email/nomor wajib verifikasi (token_kontak) untuk semua akun:
+    // manual via kata sandi, Google via OTP email. Email Google tidak bisa diganti.
+    const emailBerubah =
+      Boolean(emailBaru) && email !== (req.user.email || "").toLowerCase();
+    const nomorBerubah = nomor !== normalisasiNomor(req.user.no_kontak || "");
+    const akunGoogle = req.user.punya_sandi === false;
+
+    if (akunGoogle && emailBerubah) {
+      throw forbidden("Email akun Google tidak bisa diganti");
+    }
+    if (emailBerubah || nomorBerubah) {
+      let sah = false;
+      const tokenKontak = String(req.body.token_kontak ?? "");
+      if (tokenKontak) {
+        try {
+          const decoded = jwt.verify(tokenKontak, env.jwtSecret);
+          sah =
+            decoded.id_pengguna === req.user.id_pengguna &&
+            decoded.tujuan === "ubah_kontak";
+        } catch {
+          sah = false;
+        }
+      }
+      if (!sah) {
+        throw forbidden(
+          "Verifikasi diperlukan untuk mengganti email atau nomor WhatsApp"
+        );
+      }
+    }
+
     if (await emailTerpakai(email, req.user.id_pengguna)) {
       throw conflict("Email sudah dipakai akun lain");
     }
@@ -462,6 +494,155 @@ router.put(
     });
 
     res.json({ message: "Kata sandi berhasil diubah" });
+  })
+);
+
+// Verifikasi kata sandi untuk membuka ganti email/nomor di profil ---
+router.post(
+  "/verifikasi-sandi",
+  protect,
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    const sandi = String(req.body.password ?? "");
+    if (!sandi) throw badRequest("Kata sandi wajib diisi");
+
+    const hasil = await pool.query(
+      "SELECT password FROM pengguna WHERE id_pengguna = $1::integer",
+      [req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw badRequest("Pengguna tidak ditemukan");
+    if (!hasil.rows[0].password) {
+      throw badRequest("Akun ini terdaftar via Google, silakan masuk dengan Google");
+    }
+
+    const cocok = await bcrypt.compare(sandi, hasil.rows[0].password);
+    if (!cocok) throw badRequest("Kata sandi salah");
+
+    const token = jwt.sign(
+      { id_pengguna: req.user.id_pengguna, tujuan: "ubah_kontak" },
+      env.jwtSecret,
+      { expiresIn: "10m" }
+    );
+
+    res.json({ token });
+  })
+);
+
+// Kirim OTP ganti nomor WhatsApp untuk akun Google (via email) -------
+router.post(
+  "/kirim-otp-kontak",
+  protect,
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    if (req.user.punya_sandi !== false) {
+      throw badRequest("Akun manual wajib verifikasi kata sandi");
+    }
+
+    const hasil = await pool.query(
+      `SELECT nama_lengkap, email, otp_code, otp_expiry
+       FROM pengguna WHERE id_pengguna = $1::integer`,
+      [req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw badRequest("Pengguna tidak ditemukan");
+    const userData = hasil.rows[0];
+
+    // Cooldown 1 menit sejak kode terakhir dikirim (otp_expiry - 5 menit + 1 menit)
+    if (userData.otp_code && userData.otp_expiry) {
+      const issueAt = new Date(
+        new Date(userData.otp_expiry).getTime() - 5 * 60 * 1000
+      );
+      const batasTunggu = issueAt.getTime() + 60 * 1000;
+      const sekarang = Date.now();
+      if (sekarang < batasTunggu) {
+        const sisaDetik = Math.ceil((batasTunggu - sekarang) / 1000);
+        throw badRequest(
+          `Harus tunggu ${sisaDetik} detik sebelum meminta kode ulang.`
+        );
+      }
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 menit
+
+    const pesanOtp = `Halo ${userData.nama_lengkap},\n\nKode verifikasi ganti nomor WhatsApp akun Literasi Langsung Terbit Anda adalah: *${otp}*.\n\nBerlaku selama 5 menit. Jangan berikan kode ini kepada siapa pun.`;
+
+    // Kirim lebih dulu agar kode lama tetap valid bila pengiriman gagal.
+    await kirimEmail({
+      to: userData.email,
+      subject: "Kode Verifikasi Ganti Nomor WhatsApp",
+      text: pesanOtp,
+    });
+
+    await pool.query(
+      `UPDATE pengguna
+       SET otp_code = $1::character varying, otp_expiry = $2::timestamp without time zone, updated_at = now()
+       WHERE id_pengguna = $3::integer`,
+      [otp, expiry, req.user.id_pengguna]
+    );
+
+    logAman({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Kirim OTP Ganti Nomor WhatsApp",
+      objek: "Akun pengguna",
+      detail: "Kode OTP ganti nomor dikirim via email",
+    });
+
+    res.json({
+      message: "Kode verifikasi telah dikirim ke email",
+      otp_expiry: expiry.toISOString(),
+    });
+  })
+);
+
+// Verifikasi OTP ganti nomor WhatsApp akun Google ---------------------
+router.post(
+  "/verifikasi-otp-kontak",
+  protect,
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    if (req.user.punya_sandi !== false) {
+      throw badRequest("Akun manual wajib verifikasi kata sandi");
+    }
+
+    const otpInput = teks(req.body.otp).replace(/\D/g, "");
+    if (otpInput.length !== 6) {
+      throw badRequest("Kode verifikasi harus 6 digit");
+    }
+
+    const hasil = await pool.query(
+      "SELECT otp_code, otp_expiry FROM pengguna WHERE id_pengguna = $1::integer",
+      [req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw badRequest("Pengguna tidak ditemukan");
+    const tersimpan = hasil.rows[0];
+
+    if (!tersimpan.otp_code || String(tersimpan.otp_code).trim() !== otpInput) {
+      throw badRequest("Kode verifikasi salah");
+    }
+
+    if (tersimpan.otp_expiry && new Date() > new Date(tersimpan.otp_expiry)) {
+      throw badRequest("Kode verifikasi sudah kedaluwarsa. Silakan kirim ulang.");
+    }
+
+    // OTP sekali pakai: hapus setelah berhasil.
+    await pool.query(
+      `UPDATE pengguna
+       SET otp_code = NULL, otp_expiry = NULL, updated_at = now()
+       WHERE id_pengguna = $1::integer`,
+      [req.user.id_pengguna]
+    );
+
+    const token = jwt.sign(
+      { id_pengguna: req.user.id_pengguna, tujuan: "ubah_kontak" },
+      env.jwtSecret,
+      { expiresIn: "10m" }
+    );
+
+    res.json({ token });
   })
 );
 

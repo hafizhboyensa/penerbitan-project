@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import api, { getErrorMessage } from "../../lib/api";
 import { validasiNomorWhatsApp } from "../../lib/validasi";
+import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 
 const LengkapiProfilGoogle = () => {
   const { user, setUser } = useAuth();
@@ -17,6 +18,7 @@ const LengkapiProfilGoogle = () => {
 
   const [pesan, setPesan] = useState({ jenis: "", teks: "" });
   const [menyimpan, setMenyimpan] = useState(false);
+  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
 
   useEffect(() => {
     const pendingEmail = sessionStorage.getItem("google_email_pending") || user?.email || "";
@@ -29,7 +31,7 @@ const LengkapiProfilGoogle = () => {
     }));
   }, [user]);
 
-  const simpan = async (e) => {
+  const mintaSimpan = (e) => {
     e.preventDefault();
     setPesan({ jenis: "", teks: "" });
 
@@ -53,6 +55,11 @@ const LengkapiProfilGoogle = () => {
       return;
     }
 
+    setKonfirmasiSimpan(true);
+  };
+
+  const jalankanSimpan = async () => {
+    if (menyimpan) return;
     setMenyimpan(true);
     try {
       const res = await api.post("/auth/google/lengkapi-profil", {
@@ -67,8 +74,7 @@ const LengkapiProfilGoogle = () => {
         setUser(res.data.user);
       }
 
-      setPesan({ jenis: "sukses", teks: "Profil berhasil dilengkapi. Selamat datang!" });
-      setTimeout(() => navigate("/penulis/status", { replace: true }), 1200);
+      navigate("/penulis/status", { replace: true });
     } catch (err) {
       setPesan({
         jenis: "error",
@@ -76,6 +82,7 @@ const LengkapiProfilGoogle = () => {
       });
     } finally {
       setMenyimpan(false);
+      setKonfirmasiSimpan(false);
     }
   };
 
@@ -120,7 +127,7 @@ const LengkapiProfilGoogle = () => {
       {/* Form Card */}
       <main className="relative z-10 flex-1 flex justify-center items-center px-4 sm:px-6 py-8">
         <div className="w-full max-w-[512px] p-6 sm:p-10 rounded-2xl bg-white shadow-[0_12px_40px_-8px_rgba(15,23,42,0.22)]">
-          <form onSubmit={simpan} className="space-y-5">
+          <form onSubmit={mintaSimpan} className="space-y-5">
             {pesan.teks && (
               <div
                 role="alert"
@@ -236,6 +243,14 @@ const LengkapiProfilGoogle = () => {
           </div>
         </div>
       </main>
+
+      <ModalKonfirmasiSimpan
+        open={konfirmasiSimpan}
+        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
+        onConfirm={jalankanSimpan}
+        memuat={menyimpan}
+        labelTombol="Simpan & Masuk"
+      />
     </div>
   );
 };

@@ -15,7 +15,7 @@ import {
 } from "../../components/icons";
 import { useAuth } from "../../context/AuthContext";
 import api, { getErrorMessage } from "../../lib/api";
-import { formatShortDate, initials } from "../../lib/format";
+import { initials } from "../../lib/format";
 
 const Profil = () => {
   const { user, logout } = useAuth();
@@ -24,13 +24,11 @@ const Profil = () => {
     total: 0,
     terbit: 0,
     proses: 0,
-    ditolak: 0,
+    revisi: 0,
   });
 
   const [memuat, setMemuat] = useState(true);
   const [bukaModalKeluar, setBukaModalKeluar] = useState(false);
-
-  const bergabung = user?.created_at ? formatShortDate(user.created_at) : "—";
 
   const muatStatistik = useCallback(async () => {
     setMemuat(true);
@@ -41,7 +39,7 @@ const Profil = () => {
         total: stats.total ?? 0,
         terbit: stats.terbit ?? 0,
         proses: stats.proses ?? 0,
-        ditolak: stats.ditolak ?? 0,
+        revisi: stats.revisi ?? 0,
       });
     } catch (err) {
       console.error(getErrorMessage(err, "Gagal memuat statistik."));
@@ -60,7 +58,7 @@ const Profil = () => {
       <Card>
         <div className="px-5 pb-5 pt-5 sm:px-6 sm:pb-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-navy-700 text-xl font-bold text-white">
                 {initials(user?.nama_lengkap ?? "")}
               </span>
@@ -73,7 +71,7 @@ const Profil = () => {
                   <RoleBadge role={user?.role} />
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+                <div className="mt-1 flex flex-col gap-1 text-sm text-muted">
                   {user?.email && (
                     <span className="flex items-center gap-1.5">
                       <IconMail className="h-4 w-4 shrink-0 text-muted-light" />
@@ -86,14 +84,11 @@ const Profil = () => {
                       {user.no_hp || user.no_kontak}
                     </span>
                   )}
+                  <p className="flex items-start gap-1.5 text-muted-light">
+                    <IconBuilding className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{user?.institusi || "Institusi belum diisi"}</span>
+                  </p>
                 </div>
-
-                <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-light">
-                  <IconBuilding className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>
-                    {user?.institusi || "Institusi belum diisi"} · Penulis sejak {bergabung}
-                  </span>
-                </p>
               </div>
             </div>
 
@@ -114,6 +109,7 @@ const Profil = () => {
       {/* Recap Naskah Card */}
       <Card>
         <CardHeader
+          className="border-b-0"
           title="Rekap Naskah"
           subtitle="Ringkasan naskah yang telah Anda ajukan."
           action={
@@ -140,26 +136,22 @@ const Profil = () => {
               <p className="mt-0.5 text-xs text-muted-light">Diproses</p>
             </div>
             <div className="min-w-[80px] flex-1 rounded-xl border border-line px-4 py-3 text-center">
-              <p className="text-2xl font-bold leading-7 text-red-600">{statistik.ditolak}</p>
-              <p className="mt-0.5 text-xs text-muted-light">Ditolak</p>
+              <p className="text-2xl font-bold leading-7 text-red-600">{statistik.revisi}</p>
+              <p className="mt-0.5 text-xs text-muted-light">Perlu Revisi</p>
             </div>
           </div>
         )}
       </Card>
 
       {/* Logout Button */}
-      <Card className="border-red-200 bg-red-50/30">
-        <div className="px-5 py-5 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setBukaModalKeluar(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
-          >
-            <IconLogout className="h-4 w-4" />
-            Keluar dari Akun
-          </button>
-        </div>
-      </Card>
+      <button
+        type="button"
+        onClick={() => setBukaModalKeluar(true)}
+        className="btn-danger w-full"
+      >
+        <IconLogout className="h-4 w-4" />
+        Keluar dari Akun
+      </button>
 
       {/* Modal Konfirmasi Logout */}
       <Modal
@@ -178,9 +170,9 @@ const Profil = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 setBukaModalKeluar(false);
-                logout();
+                await logout();
               }}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
             >

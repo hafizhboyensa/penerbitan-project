@@ -14,7 +14,6 @@ const DashboardLayout = ({ config }) => {
 
   const handleLogout = async () => {
     await logout();
-    window.location.replace("/");
   };
 
   return (
