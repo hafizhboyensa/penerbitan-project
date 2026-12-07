@@ -249,6 +249,12 @@ export const IconCheckCircle = (p) => (
   </Icon>
 );
 
+export const IconCheck = (p) => (
+  <Icon {...p}>
+    <path d="M20 6 9 17l-5-5" />
+  </Icon>
+);
+
 export const IconClock = (p) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="10" />

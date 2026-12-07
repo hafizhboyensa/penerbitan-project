@@ -176,12 +176,6 @@ const KelolaNaskah = () => {
       <PageHeader
         title="Kelola Naskah"
         subtitle="Antrean naskah masuk. Klaim tugas agar tidak tumpang tindih dengan admin lain."
-        action={
-          <button type="button" onClick={muat} disabled={memuat} className="btn-outline">
-            <IconRefresh className="h-4 w-4" />
-            Muat Ulang
-          </button>
-        }
       />
 
       {pesan && (

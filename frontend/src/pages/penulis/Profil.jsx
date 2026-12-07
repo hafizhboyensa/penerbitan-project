@@ -68,7 +68,7 @@ const Profil = () => {
                   <h2 className="text-xl font-bold leading-7 text-ink">
                     {user?.nama_lengkap ?? "—"}
                   </h2>
-                  <RoleBadge role={user?.role} />
+                  {/* <RoleBadge role={user?.role} /> */}
                 </div>
 
                 <div className="mt-1 flex flex-col gap-1 text-sm text-muted">

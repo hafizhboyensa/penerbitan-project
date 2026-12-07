@@ -348,9 +348,9 @@ const PenulisNavbar = () => {
                   <span className="max-w-[160px] truncate text-sm font-semibold leading-5 text-ink">
                     {user?.nama_lengkap ?? "Pengguna"}
                   </span>
-                  <span className="text-xs leading-4 text-muted-light">
+                  {/* <span className="text-xs leading-4 text-muted-light">
                     {roleLabel(user?.role)}
-                  </span>
+                  </span> */}
                 </span>
                 <IconChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
               </button>

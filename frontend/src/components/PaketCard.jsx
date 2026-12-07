@@ -33,7 +33,7 @@ export const barisBenefit = (teks) =>
     })
     .filter((item) => item.teks.length > 0);
 
-const IkonBenefit = ({ termasuk }) => {
+export const IkonBenefit = ({ termasuk }) => {
   if (termasuk === true) {
     return (
       <span className="mt-0.5 flex w-4 shrink-0 justify-center" aria-hidden="true">

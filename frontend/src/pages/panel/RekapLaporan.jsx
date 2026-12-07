@@ -3,9 +3,10 @@ import { useAuth } from "../../context/AuthContext";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Pagination from "../../components/ui/Pagination";
+import Modal from "../../components/ui/Modal";
 import DonutChart, { DonutLegend } from "../../components/ui/DonutChart";
-import { StatusBadge } from "../../components/ui/Badge";
-import { IconDownload, IconPrinter, IconRefresh, IconSearch } from "../../components/icons";
+import Dropdown from "../../components/ui/Dropdown";
+import { IconDownload, IconRefresh, IconSearch } from "../../components/icons";
 import api, { getErrorMessage } from "../../lib/api";
 import { naskahKeUI } from "../../lib/admin";
 import { formatRupiah as rupiah } from "../../lib/format";
@@ -14,14 +15,40 @@ const PER_HALAMAN = 6;
 const WARNA_PAKET = ["#F59E0B", "#0284C7", "#059669", "#C026D3", "#0891B2", "#1E3A5F"];
 
 const PERIODE = [
+  { value: "semua", label: "Semua periode" },
+  { value: "hariIni", label: "Hari ini" },
   { value: "6bulan", label: "6 bulan terakhir" },
   { value: "30hari", label: "30 hari terakhir" },
   { value: "tahun", label: "Tahun ini" },
-  { value: "semua", label: "Semua periode" },
+  { value: "kustom", label: "Periode kustom" },
 ];
 
+const PEMBAYARAN = [
+  { value: "semua", label: "Semua pembayaran" },
+  { value: "menunggu", label: "Menunggu" },
+  { value: "terkonfirmasi", label: "Terkonfirmasi" },
+  { value: "ditolak", label: "Ditolak" },
+];
+
+/** "YYYY-MM-DD" -> Date lokal (hindari geser UTC dari parsing bawaan). */
+const parseTanggalLokal = (teks) => {
+  const [y, m, d] = String(teks).split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+};
+
+const formatTanggalSingkat = (tanggal) =>
+  new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(tanggal);
+
+/** Satu penulis -> "Nama - Institusi" (institusi kosong dihilangkan). */
+const teksPenulis = (p) =>
+  p?.institusi ? `${p.nama} - ${p.institusi}` : (p?.nama ?? "—");
+
 /** Tanggal pesan mentah (ISO) -> apakah masuk periode laporan. */
-const dalamPeriode = (tanggal, periode) => {
+const dalamPeriode = (tanggal, periode, tglAwal, tglAkhir) => {
   if (periode === "semua") return true;
   if (!tanggal) return false;
 
@@ -29,6 +56,22 @@ const dalamPeriode = (tanggal, periode) => {
   if (Number.isNaN(d.getTime())) return false;
 
   const sekarang = new Date();
+  if (periode === "hariIni") {
+    return (
+      d.getFullYear() === sekarang.getFullYear() &&
+      d.getMonth() === sekarang.getMonth() &&
+      d.getDate() === sekarang.getDate()
+    );
+  }
+
+  if (periode === "kustom") {
+    if (!tglAwal || !tglAkhir) return false;
+    const awal = parseTanggalLokal(tglAwal);
+    const akhir = parseTanggalLokal(tglAkhir);
+    akhir.setHours(23, 59, 59, 999);
+    return d >= awal && d <= akhir;
+  }
+
   if (periode === "tahun") return d.getFullYear() === sekarang.getFullYear();
 
   if (periode === "30hari") {
@@ -49,18 +92,52 @@ const RekapLaporan = () => {
   const [memuat, setMemuat] = useState(true);
   const [error, setError] = useState("");
 
-  const [periode, setPeriode] = useState("6bulan");
+  // State draf: terikat ke input filter, belum memengaruhi hasil.
+  const [periode, setPeriode] = useState("semua");
   const [status, setStatus] = useState("Semua status");
   const [paket, setPaket] = useState("Semua paket");
+  const [pembayaran, setPembayaran] = useState("semua");
+  const [tglAwal, setTglAwal] = useState("");
+  const [tglAkhir, setTglAkhir] = useState("");
+  const [filterError, setFilterError] = useState("");
+  const [konfirmasiUnduh, setKonfirmasiUnduh] = useState(false);
   const [cari, setCari] = useState("");
   const [page, setPage] = useState(1);
+
+  // Filter aktif: hanya berubah saat Terapkan Filter / Reset diklik.
+  const [aktif, setAktif] = useState({
+    periode: "semua",
+    status: "Semua status",
+    paket: "Semua paket",
+    pembayaran: "semua",
+    tglAwal: "",
+    tglAkhir: "",
+  });
+
+  // Isi dropdown dari master data di database.
+  const [masterStatus, setMasterStatus] = useState([]);
+  const [masterPaket, setMasterPaket] = useState([]);
 
   const muat = useCallback(async () => {
     setMemuat(true);
     setError("");
     try {
-      const res = await api.get("/admin/naskah");
-      setData((res.data.naskah ?? []).map(naskahKeUI));
+      const [resNaskah, resStatus, resLayanan] = await Promise.all([
+        api.get("/admin/naskah"),
+        api.get("/admin/status"),
+        api.get("/admin/layanan"),
+      ]);
+      setData((resNaskah.data.naskah ?? []).map(naskahKeUI));
+      setMasterStatus(
+        (resStatus.data.status ?? [])
+          .map((s) => s.nama_status)
+          .filter(Boolean)
+      );
+      setMasterPaket(
+        (resLayanan.data.layanan ?? [])
+          .map((s) => s.nama_layanan)
+          .filter(Boolean)
+      );
     } catch (err) {
       setError(getErrorMessage(err, "Gagal memuat data laporan."));
     } finally {
@@ -74,40 +151,28 @@ const RekapLaporan = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [periode, status, paket, cari]);
-
-  const daftarStatus = useMemo(
-    () => Array.from(new Set(data.map((n) => n.status))).filter(Boolean),
-    [data]
-  );
-  const daftarPaket = useMemo(
-    () => Array.from(new Set(data.map((n) => n.paket))).filter((p) => p && p !== "—"),
-    [data]
-  );
+  }, [aktif, cari]);
 
   const dataPeriode = useMemo(
-    () => data.filter((n) => dalamPeriode(n.tanggalMentah, periode)),
-    [data, periode]
+    () =>
+      data.filter((n) =>
+        dalamPeriode(n.tanggalMentah, aktif.periode, aktif.tglAwal, aktif.tglAkhir)
+      ),
+    [data, aktif]
   );
-
-  const jumlahStatus = useMemo(() => {
-    const hasil = { Semua: dataPeriode.length };
-    daftarStatus.forEach((s) => {
-      hasil[s] = dataPeriode.filter((n) => n.status === s).length;
-    });
-    return hasil;
-  }, [dataPeriode, daftarStatus]);
 
   const hasil = useMemo(() => {
     const kata = cari.trim().toLowerCase();
     return dataPeriode.filter((n) => {
-      const cocokStatus = status === "Semua status" || n.status === status;
-      const cocokPaket = paket === "Semua paket" || n.paket === paket;
+      const cocokStatus = aktif.status === "Semua status" || n.status === aktif.status;
+      const cocokPaket = aktif.paket === "Semua paket" || n.paket === aktif.paket;
+      const cocokPembayaran =
+        aktif.pembayaran === "semua" || n.statusPembayaran === aktif.pembayaran;
       const cocokKata =
         !kata || `${n.kode} ${n.judul}`.toLowerCase().includes(kata);
-      return cocokStatus && cocokPaket && cocokKata;
+      return cocokStatus && cocokPaket && cocokPembayaran && cocokKata;
     });
-  }, [dataPeriode, status, paket, cari]);
+  }, [dataPeriode, aktif, cari]);
 
   const totalPendapatan = useMemo(
     () =>
@@ -152,30 +217,61 @@ const RekapLaporan = () => {
 
   const maksPendapatan = Math.max(...pendapatanLayanan.map((r) => r.value), 1);
 
+  const terapkan = () => {
+    if (periode === "kustom") {
+      if (!tglAwal || !tglAkhir)
+        return setFilterError("Periode awal dan akhir wajib diisi.");
+      if (parseTanggalLokal(tglAkhir) < parseTanggalLokal(tglAwal))
+        return setFilterError("Periode akhir harus setelah periode awal.");
+    }
+    setFilterError("");
+    setAktif({ periode, status, paket, pembayaran, tglAwal, tglAkhir });
+  };
+
   const reset = () => {
-    setPeriode("6bulan");
-    setStatus("Semua status");
-    setPaket("Semua paket");
+    const awal = {
+      periode: "semua",
+      status: "Semua status",
+      paket: "Semua paket",
+      pembayaran: "semua",
+      tglAwal: "",
+      tglAkhir: "",
+    };
+    setPeriode(awal.periode);
+    setStatus(awal.status);
+    setPaket(awal.paket);
+    setPembayaran(awal.pembayaran);
+    setTglAwal("");
+    setTglAkhir("");
+    setFilterError("");
     setCari("");
+    setAktif(awal);
   };
 
   const unduhCsv = () => {
     const baris = [
-      ["Kode", "Judul", "Penulis", "Paket", "Status Naskah", "Pembayaran", "Nominal"],
+      ["Kode", "Penulis", "Judul", "Paket", "Status Naskah", "Pembayaran", "Total Pembayaran"],
       ...hasil.map((n) => [
         n.kode,
+        n.daftarPenulis.map(teksPenulis).join(", "),
         n.judul,
-        n.penulis,
         n.paket,
         n.status,
         n.pembayaran,
         n.jumlahBayar ?? 0,
       ]),
     ];
+    // Delimiter ";" agar terbaca benar di Excel Indonesia; BOM agar UTF-8 dikenali.
+    // Pemisah penulis memakai koma supaya tidak tabrakan dengan delimiter.
+    const kutip = (v) => `"${String(v).replace(/"/g, '""')}"`;
     const csv = baris
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .map((r, i) =>
+        r
+          .map((v, j) => (i > 0 && j === r.length - 1 ? String(v) : kutip(v)))
+          .join(";")
+      )
       .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -184,6 +280,22 @@ const RekapLaporan = () => {
     URL.revokeObjectURL(url);
   };
 
+  const labelPeriodeAktif =
+    aktif.periode === "kustom" && aktif.tglAwal && aktif.tglAkhir
+      ? `${formatTanggalSingkat(parseTanggalLokal(aktif.tglAwal))} – ${formatTanggalSingkat(parseTanggalLokal(aktif.tglAkhir))}`
+      : PERIODE.find((p) => p.value === aktif.periode)?.label;
+
+  // Ringkasan filter spesifik saja; semua default -> tampilkan ketiganya.
+  const ringkasanFilter = [
+    aktif.paket !== "Semua paket" ? aktif.paket : null,
+    aktif.status !== "Semua status" ? aktif.status : null,
+    aktif.pembayaran !== "semua"
+      ? PEMBAYARAN.find((p) => p.value === aktif.pembayaran)?.label
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -191,17 +303,13 @@ const RekapLaporan = () => {
         subtitle="Rekap seluruh naskah lintas layanan dan status. Pilih periode dan filter, lalu unduh laporan."
         action={
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={muat} disabled={memuat} className="btn-ghost">
-              <IconRefresh className="h-4 w-4" />
-              Muat Ulang
-            </button>
-            <button type="button" onClick={unduhCsv} className="btn-outline">
+            <button
+              type="button"
+              onClick={() => setKonfirmasiUnduh(true)}
+              className="btn-primary"
+            >
               <IconDownload className="h-4 w-4" />
-              Unduh CSV
-            </button>
-            <button type="button" onClick={() => window.print()} className="btn-primary">
-              <IconPrinter className="h-4 w-4" />
-              Cetak PDF
+              Unduh Laporan
             </button>
           </div>
         }
@@ -214,109 +322,90 @@ const RekapLaporan = () => {
       )}
 
       <Card>
-        <div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label htmlFor="rekap-periode" className="label">
-              Periode
-            </label>
-            <select
-              id="rekap-periode"
-              className="input"
-              value={periode}
-              onChange={(e) => setPeriode(e.target.value)}
-            >
-              {PERIODE.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="rekap-status" className="label">
-              Status naskah
-            </label>
-            <select
-              id="rekap-status"
-              className="input"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option>Semua status</option>
-              {daftarStatus.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="rekap-paket" className="label">
-              Paket
-            </label>
-            <select
-              id="rekap-paket"
-              className="input"
-              value={paket}
-              onChange={(e) => setPaket(e.target.value)}
-            >
-              <option>Semua paket</option>
-              {daftarPaket.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex items-end">
-            <button type="button" onClick={reset} className="btn-outline w-full">
-              Reset Filter
-            </button>
-          </div>
+        <div className="flex flex-wrap items-end gap-3 px-5 pt-4">
+          <Dropdown
+            id="rekap-periode"
+            label="Periode"
+            value={periode}
+            onChange={setPeriode}
+            options={PERIODE}
+            className="w-full sm:w-64"
+          />
+          {periode === "kustom" && (
+            <>
+              <div className="w-full sm:w-44">
+                <label htmlFor="rekap-awal" className="label">
+                  Periode Awal
+                </label>
+                <input
+                  id="rekap-awal"
+                  type="date"
+                  className="input"
+                  value={tglAwal}
+                  onChange={(e) => setTglAwal(e.target.value)}
+                />
+              </div>
+              <div className="w-full sm:w-44">
+                <label htmlFor="rekap-akhir" className="label">
+                  Periode Akhir
+                </label>
+                <input
+                  id="rekap-akhir"
+                  type="date"
+                  className="input"
+                  value={tglAkhir}
+                  onChange={(e) => setTglAkhir(e.target.value)}
+                />
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="flex gap-2 overflow-x-auto border-t border-line px-5 py-3">
-          <button
-            type="button"
-            onClick={() => setStatus("Semua status")}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${
-              status === "Semua status"
-                ? "border-navy-700 bg-navy-700 text-white"
-                : "border-line bg-white text-muted hover:border-slate-300"
-            }`}
-          >
-            Semua
-            <span
-              className={`rounded-full px-1.5 text-xs font-semibold ${
-                status === "Semua status"
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {jumlahStatus.Semua ?? 0}
-            </span>
-          </button>
-          {daftarStatus.map((s) => {
-            const aktif = status === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setStatus(s)}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${
-                  aktif
-                    ? "border-navy-700 bg-navy-700 text-white"
-                    : "border-line bg-white text-muted hover:border-slate-300"
-                }`}
-              >
-                {s}
-                <span
-                  className={`rounded-full px-1.5 text-xs font-semibold ${
-                    aktif ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {jumlahStatus[s] ?? 0}
-                </span>
-              </button>
-            );
-          })}
+        <div className="grid gap-3 px-5 pt-3 sm:grid-cols-3">
+          <Dropdown
+            id="rekap-paket"
+            label="Paket"
+            value={paket}
+            onChange={setPaket}
+            options={[
+              { value: "Semua paket", label: "Semua paket" },
+              ...masterPaket.map((p) => ({ value: p, label: p })),
+            ]}
+          />
+          <Dropdown
+            id="rekap-status"
+            label="Status naskah"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "Semua status", label: "Semua status" },
+              ...masterStatus.map((s) => ({ value: s, label: s })),
+            ]}
+          />
+          <Dropdown
+            id="rekap-pembayaran"
+            label="Status pembayaran"
+            value={pembayaran}
+            onChange={setPembayaran}
+            options={PEMBAYARAN}
+          />
         </div>
+
+        {filterError && (
+          <p className="mx-5 mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {filterError}
+          </p>
+        )}
+
+        <div className="flex flex-wrap justify-end gap-2 px-5 pb-4 pt-3">
+          <button type="button" onClick={reset} className="btn-outline">
+            Reset Filter
+          </button>
+          <button type="button" onClick={terapkan} className="btn-primary">
+            Terapkan Filter
+          </button>
+        </div>
+
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -337,10 +426,10 @@ const RekapLaporan = () => {
         <Card className="p-5">
           <p className="text-sm text-muted-light">Periode laporan</p>
           <p className="mt-1 text-lg font-bold leading-9 text-ink">
-            {PERIODE.find((p) => p.value === periode)?.label}
+            {labelPeriodeAktif}
           </p>
           <p className="mt-1 text-xs text-muted-light">
-            {status === "Semua status" ? "Semua status naskah" : status}
+            {ringkasanFilter || "Semua paket | Semua status | Semua pembayaran"}
           </p>
         </Card>
       </div>
@@ -422,26 +511,29 @@ const RekapLaporan = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left">
+          <table className="w-full min-w-[1100px] text-left">
             <thead>
               <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
                 <th className="px-5 py-3">Kode</th>
+                <th className="px-5 py-3">Penulis</th>
                 <th className="px-5 py-3">Judul</th>
+                <th className="px-5 py-3">Paket</th>
                 <th className="px-5 py-3">Status Naskah</th>
                 <th className="px-5 py-3">Pembayaran</th>
+                <th className="px-5 py-3">Total Pembayaran</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {memuat && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-light">
                     Memuat data laporan…
                   </td>
                 </tr>
               )}
               {!memuat && tampil.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada data pada filter ini.
                   </td>
                 </tr>
@@ -452,14 +544,27 @@ const RekapLaporan = () => {
                     <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-muted">
                       {n.kode}
                     </td>
+                    <td className="px-5 py-4 text-sm text-ink">
+                      {n.daftarPenulis.map((p, i) => (
+                        <p key={i} className="whitespace-nowrap">
+                          {teksPenulis(p)}
+                        </p>
+                      ))}
+                    </td>
                     <td className="max-w-[420px] px-5 py-4 text-sm font-semibold text-ink">
                       {n.judul}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4">
-                      <StatusBadge status={n.status} />
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                      {n.paket}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4">
-                      <StatusBadge status={n.pembayaran} />
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                      {n.status}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                      {n.pembayaran}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                      {rupiah(n.jumlahBayar)}
                     </td>
                   </tr>
                 ))}
@@ -476,6 +581,41 @@ const RekapLaporan = () => {
           total={hasil.length}
         />
       </Card>
+
+      <Modal
+        open={konfirmasiUnduh}
+        onClose={() => setKonfirmasiUnduh(false)}
+        title="Konfirmasi Unduh Laporan"
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setKonfirmasiUnduh(false)}
+              className="btn-outline"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={hasil.length === 0}
+              onClick={() => {
+                setKonfirmasiUnduh(false);
+                unduhCsv();
+              }}
+              className="btn-primary"
+            >
+              Unduh Laporan
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-6 text-muted">
+          Unduh {hasil.length} naskah sebagai CSV, sesuai filter aktif:{" "}
+          <span className="font-semibold text-ink">{labelPeriodeAktif}</span> (
+          {ringkasanFilter || "Semua paket | Semua status | Semua pembayaran"}).
+        </p>
+      </Modal>
     </div>
   );
 };

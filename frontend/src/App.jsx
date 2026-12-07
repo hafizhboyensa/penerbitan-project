@@ -36,7 +36,11 @@ import DetailNaskah from "./pages/panel/DetailNaskah";
 import EditNaskah from "./pages/panel/EditNaskah";
 import KelolaPembayaran from "./pages/panel/KelolaPembayaran";
 import LayananPenerbitan from "./pages/panel/LayananPenerbitan";
+import FormLayanan from "./pages/panel/FormLayanan";
+import DetailLayanan from "./pages/panel/DetailLayanan";
 import StatusNaskahPanel from "./pages/panel/StatusNaskah";
+import FormStatus from "./pages/panel/FormStatus";
+import DetailStatus from "./pages/panel/DetailStatus";
 import RekapLaporan from "./pages/panel/RekapLaporan";
 import NotifikasiEmail from "./pages/panel/NotifikasiEmail";
 import LogAktivitas from "./pages/panel/LogAktivitas";
@@ -205,7 +209,13 @@ const App = () => {
           <Route path="naskah/:id/edit" element={<EditNaskah />} />
           <Route path="pembayaran" element={<KelolaPembayaran />} />
           <Route path="layanan" element={<LayananPenerbitan />} />
+          <Route path="layanan/tambah" element={<FormLayanan />} />
+          <Route path="layanan/:id" element={<DetailLayanan />} />
+          <Route path="layanan/:id/edit" element={<FormLayanan />} />
           <Route path="status-naskah" element={hanyaSuperAdmin(<StatusNaskahPanel />)} />
+          <Route path="status-naskah/tambah" element={hanyaSuperAdmin(<FormStatus />)} />
+          <Route path="status-naskah/:id" element={hanyaSuperAdmin(<DetailStatus />)} />
+          <Route path="status-naskah/:id/edit" element={hanyaSuperAdmin(<FormStatus />)} />
           <Route path="laporan" element={<RekapLaporan />} />
           <Route path="pengguna" element={hanyaSuperAdmin(<KelolaPengguna />)} />
           <Route path="notifikasi" element={hanyaSuperAdmin(<NotifikasiEmail />)} />

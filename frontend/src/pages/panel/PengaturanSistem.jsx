@@ -209,12 +209,6 @@ const PengaturanSistem = () => {
       <PageHeader
         title="Pengaturan Sistem"
         subtitle="Konfigurasi profil penerbit, rekening pembayaran, unggahan berkas, dan keamanan akun."
-        action={
-          <button type="button" onClick={muat} disabled={memuat} className="btn-outline">
-            <IconRefresh className="h-4 w-4" />
-            Muat Ulang
-          </button>
-        }
       />
 
       {pesan && (

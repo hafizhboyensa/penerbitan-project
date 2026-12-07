@@ -109,10 +109,6 @@ const DashboardSuperAdmin = () => {
               <IconRefresh className="h-4 w-4" />
               Muat Ulang
             </button>
-            <Link to="/panel/pengguna" className="btn-outline">
-              <IconUsers className="h-4 w-4" />
-              Kelola Pengguna
-            </Link>
             <Link to="/panel/naskah" className="btn-primary">
               <IconBook className="h-4 w-4" />
               Kelola Naskah
