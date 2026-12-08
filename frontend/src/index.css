@@ -71,6 +71,10 @@ body {
     @apply h-11 w-full rounded-lg border border-line bg-white px-3.5 text-base text-ink outline-none transition placeholder:text-slate-400 focus:border-navy-700 focus:ring-2 focus:ring-navy-700/15;
   }
 
+  .input[readonly] {
+    @apply bg-slate-50 text-muted focus:border-line focus:ring-0;
+  }
+
   .label {
     @apply mb-1.5 block text-sm font-medium leading-5 text-slate-800;
   }

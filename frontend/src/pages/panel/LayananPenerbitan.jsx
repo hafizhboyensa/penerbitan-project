@@ -255,11 +255,11 @@ const LayananPenerbitan = () => {
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <div className="flex justify-end gap-1.5">
-                        <Link to={`/panel/layanan/${s.id}`} className="btn-ghost btn-sm">
+                        <Link to={`/panel/layanan/${s.id}`} className="btn-outline btn-sm">
                           <IconEye className="h-4 w-4" />
                           Detail
                         </Link>
-                        <Link to={`/panel/layanan/${s.id}/edit`} className="btn-ghost btn-sm">
+                        <Link to={`/panel/layanan/${s.id}/edit`} className="btn-outline btn-sm">
                           <IconEdit className="h-4 w-4" />
                           Edit
                         </Link>
@@ -267,7 +267,7 @@ const LayananPenerbitan = () => {
                           type="button"
                           onClick={() => setKonfirmasiStatus(s)}
                           disabled={memproses}
-                          className="btn-ghost btn-sm"
+                          className="btn-outline btn-sm"
                         >
                           {s.aktif ? (
                             <>
@@ -290,7 +290,7 @@ const LayananPenerbitan = () => {
                               ? "Layanan yang sudah dipakai tidak dapat dihapus."
                               : "Hapus layanan"
                           }
-                          className="btn-ghost btn-sm text-red-600 disabled:text-slate-300"
+                          className="btn-outline btn-sm text-red-600 disabled:text-slate-300"
                         >
                           <IconTrash className="h-4 w-4" />
                         </button>
@@ -310,7 +310,7 @@ const LayananPenerbitan = () => {
         subtitle={hapus?.nama}
         footer={
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setHapus(null)} className="btn-ghost">
+            <button type="button" onClick={() => setHapus(null)} className="btn-outline">
               Batal
             </button>
             <button
@@ -340,7 +340,7 @@ const LayananPenerbitan = () => {
             <button
               type="button"
               onClick={() => setKonfirmasiStatus(null)}
-              className="btn-ghost"
+              className="btn-outline"
               disabled={memproses}
             >
               Batal

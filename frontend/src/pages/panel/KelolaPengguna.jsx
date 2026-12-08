@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api, { getErrorMessage } from "../../lib/api";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
-import Modal from "../../components/ui/Modal";
-import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
 import Pagination from "../../components/ui/Pagination";
-import { RoleBadge, StatusBadge } from "../../components/ui/Badge";
-import { IconEye, IconSearch } from "../../components/icons";
-import { formatShortDate, initials } from "../../lib/format";
+import Dropdown from "../../components/ui/Dropdown";
+import { StatusBadge } from "../../components/ui/Badge";
+import { IconEdit, IconEye, IconSearch } from "../../components/icons";
+import { initials, roleLabel } from "../../lib/format";
 import { penggunaKeUI } from "../../lib/admin";
-import { useAuth } from "../../context/AuthContext";
 
 const PER_HALAMAN = 8;
 
@@ -21,24 +20,25 @@ const CHIP = [
 ];
 
 const KelolaPengguna = () => {
-  const { user: penggunaAktif } = useAuth();
-  const bolehUbah = penggunaAktif?.role === "super_admin";
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pesan, setPesan] = useState("");
+  const [pesan] = useState(() => location.state?.pesan ?? "");
 
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState("semua");
   const [statusFilter, setStatusFilter] = useState("semua");
   const [page, setPage] = useState(1);
 
-  const [modal, setModal] = useState(null); // { mode: "detail", user }
-  const [formError, setFormError] = useState("");
-  const [edit, setEdit] = useState({ role: "penulis", status: "Aktif" });
-  const [menyimpan, setMenyimpan] = useState(false);
-  const [konfirmasiSimpan, setKonfirmasiSimpan] = useState(false);
+  // Pesan sukses dari halaman edit: tampilkan sekali, lalu bersihkan state.
+  useEffect(() => {
+    if (location.state?.pesan) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   const muat = useCallback(async () => {
     setLoading(true);
@@ -90,42 +90,6 @@ const KelolaPengguna = () => {
   const mulai = (halaman - 1) * PER_HALAMAN;
   const tampil = hasil.slice(mulai, mulai + PER_HALAMAN);
 
-  const bukaDetail = (user) => {
-    setEdit({ role: user.role, status: user.status });
-    setFormError("");
-    setPesan("");
-    setModal({ mode: "detail", user });
-  };
-
-  const mintaSimpan = (e) => {
-    e.preventDefault();
-    if (menyimpan) return;
-
-    setFormError("");
-    setKonfirmasiSimpan(true);
-  };
-
-  const jalankanSimpan = async () => {
-    if (menyimpan) return;
-
-    setFormError("");
-    setMenyimpan(true);
-    try {
-      await api.patch(`/admin/pengguna/${modal.user.id_pengguna}`, {
-        role: edit.role,
-        aktif: edit.status === "Aktif",
-      });
-      setModal(null);
-      setPesan("Perubahan pengguna berhasil disimpan.");
-      await muat();
-    } catch (err) {
-      setFormError(getErrorMessage(err, "Gagal menyimpan perubahan pengguna."));
-    } finally {
-      setMenyimpan(false);
-      setKonfirmasiSimpan(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -145,13 +109,6 @@ const KelolaPengguna = () => {
         </div>
       )}
 
-      {!bolehUbah && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm leading-6 text-amber-900">
-          Hanya super admin yang dapat mengubah peran atau menonaktifkan akun. Anda tetap
-          dapat melihat seluruh daftar pengguna.
-        </div>
-      )}
-
       <Card>
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -165,27 +122,31 @@ const KelolaPengguna = () => {
               className="input pl-9"
             />
           </div>
-          <select
+          <Dropdown
+            id="pengguna-role"
+            ariaLabel="Filter role"
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            aria-label="Filter role"
-            className="input w-full sm:w-44"
-          >
-            <option value="semua">Semua role</option>
-            <option value="penulis">Penulis</option>
-            <option value="admin">Admin</option>
-            <option value="super_admin">Super Admin</option>
-          </select>
-          <select
+            onChange={setRoleFilter}
+            options={[
+              { value: "semua", label: "Semua role" },
+              { value: "penulis", label: "Penulis" },
+              { value: "admin", label: "Admin" },
+              { value: "super_admin", label: "Super Admin" },
+            ]}
+            className="w-full sm:w-44"
+          />
+          <Dropdown
+            id="pengguna-status"
+            ariaLabel="Filter status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter status"
-            className="input w-full sm:w-40"
-          >
-            <option value="semua">Semua status</option>
-            <option value="Aktif">Aktif</option>
-            <option value="Nonaktif">Nonaktif</option>
-          </select>
+            onChange={setStatusFilter}
+            options={[
+              { value: "semua", label: "Semua status" },
+              { value: "Aktif", label: "Aktif" },
+              { value: "Nonaktif", label: "Nonaktif" },
+            ]}
+            className="w-full sm:w-40"
+          />
         </div>
 
         <div className="flex gap-2 overflow-x-auto border-t border-line px-5 py-3">
@@ -231,21 +192,20 @@ const KelolaPengguna = () => {
                 <th className="px-5 py-3">No. Kontak</th>
                 <th className="px-5 py-3">Role</th>
                 <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Dibuat</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {loading && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
                     Memuat data pengguna…
                   </td>
                 </tr>
               )}
               {!loading && tampil.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada pengguna yang cocok.
                   </td>
                 </tr>
@@ -255,7 +215,13 @@ const KelolaPengguna = () => {
                   <tr key={u.id_pengguna} className="hover:bg-slate-50/60">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                            u.role === "penulis"
+                              ? "bg-navy-700 text-white"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
                           {initials(u.nama_lengkap)}
                         </span>
                         <div className="min-w-0">
@@ -269,24 +235,32 @@ const KelolaPengguna = () => {
                     <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
                       {u.no_kontak || "—"}
                     </td>
-                    <td className="px-5 py-4">
-                      <RoleBadge role={u.role} />
+                    <td className="px-5 py-4 text-sm text-ink">
+                      {roleLabel(u.role)}
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge status={u.status} />
+                      <StatusBadge
+                        status={u.status}
+                        variant={u.status === "Aktif" ? "blue" : "red"}
+                      />
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">
-                      {u.created_at ? formatShortDate(u.created_at) : "—"}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => bukaDetail(u)}
-                        className="btn-outline btn-sm"
-                      >
-                        <IconEye className="h-4 w-4" />
-                        Detail
-                      </button>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Link
+                          to={`/panel/pengguna/${u.id_pengguna}`}
+                          className="btn-outline btn-sm"
+                        >
+                          <IconEye className="h-4 w-4" />
+                          Detail
+                        </Link>
+                        <Link
+                          to={`/panel/pengguna/${u.id_pengguna}/edit`}
+                          className="btn-outline btn-sm"
+                        >
+                          <IconEdit className="h-4 w-4" />
+                          Edit
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -304,113 +278,6 @@ const KelolaPengguna = () => {
         />
       </Card>
 
-      <Modal
-        open={modal?.mode === "detail"}
-        onClose={() => !konfirmasiSimpan && !menyimpan && setModal(null)}
-        title={modal?.user?.nama_lengkap}
-        subtitle={modal?.user?.email}
-        footer={
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setModal(null)} className="btn-ghost">
-              Tutup
-            </button>
-            {bolehUbah && (
-              <button
-                type="submit"
-                form="form-detail-pengguna"
-                className="btn-primary"
-                disabled={menyimpan}
-              >
-                {menyimpan ? "Menyimpan…" : "Simpan Perubahan"}
-              </button>
-            )}
-          </div>
-        }
-      >
-        {modal?.user && (
-          <form id="form-detail-pengguna" onSubmit={mintaSimpan} className="space-y-4">
-            <div className="flex items-center gap-3 rounded-lg border border-line bg-slate-50/70 px-4 py-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-sm font-semibold text-amber-700">
-                {initials(modal.user.nama_lengkap)}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {modal.user.nama_lengkap}
-                </p>
-                <p className="truncate text-xs text-muted-light">{modal.user.no_kontak || "—"}</p>
-              </div>
-            </div>
-
-            <dl className="grid grid-cols-2 gap-3 rounded-lg border border-line px-4 py-3 text-sm">
-              <div>
-                <dt className="text-xs text-muted-light">Institusi</dt>
-                <dd className="mt-0.5 font-medium text-ink">
-                  {modal.user.institusi || "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-light">Naskah</dt>
-                <dd className="mt-0.5 font-medium text-ink">
-                  {modal.user.jumlah_naskah ?? 0} naskah
-                </dd>
-              </div>
-            </dl>
-
-            <div>
-              <label htmlFor="detail-role" className="label">
-                Role
-              </label>
-              <select
-                id="detail-role"
-                className="input"
-                value={edit.role}
-                disabled={!bolehUbah}
-                onChange={(e) => setEdit({ ...edit, role: e.target.value })}
-              >
-                <option value="penulis">Penulis</option>
-                <option value="admin">Admin</option>
-                <option value="super_admin">Super Admin</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="detail-status" className="label">
-                Status Akun
-              </label>
-              <select
-                id="detail-status"
-                className="input"
-                value={edit.status}
-                disabled={!bolehUbah}
-                onChange={(e) => setEdit({ ...edit, status: e.target.value })}
-              >
-                <option value="Aktif">Aktif</option>
-                <option value="Nonaktif">Nonaktif</option>
-              </select>
-              <p className="field-hint">
-                Akun nonaktif tidak dapat login, namun seluruh riwayat naskahnya tetap utuh.
-              </p>
-            </div>
-
-            {formError && (
-              <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {formError}
-              </p>
-            )}
-
-            <p className="field-hint">
-              Dibuat: {modal.user.created_at ? formatShortDate(modal.user.created_at) : "—"}
-            </p>
-          </form>
-        )}
-      </Modal>
-
-      <ModalKonfirmasiSimpan
-        open={konfirmasiSimpan}
-        onBatal={() => !menyimpan && setKonfirmasiSimpan(false)}
-        onConfirm={jalankanSimpan}
-        memuat={menyimpan}
-      />
     </div>
   );
 };

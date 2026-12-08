@@ -198,14 +198,14 @@ const StatusNaskahPanel = () => {
                       <div className="flex justify-end gap-1.5">
                         <Link
                           to={`/panel/status-naskah/${s.id_status}`}
-                          className="btn-ghost btn-sm"
+                          className="btn-outline btn-sm"
                         >
                           <IconEye className="h-4 w-4" />
                           Detail
                         </Link>
                         <Link
                           to={`/panel/status-naskah/${s.id_status}/edit`}
-                          className="btn-ghost btn-sm"
+                          className="btn-outline btn-sm"
                         >
                           <IconEdit className="h-4 w-4" />
                           Edit
@@ -219,7 +219,7 @@ const StatusNaskahPanel = () => {
                               ? "Status yang masih dipakai naskah tidak dapat dihapus."
                               : "Hapus status"
                           }
-                          className="btn-ghost btn-sm text-red-600 disabled:text-slate-300"
+                          className="btn-outline btn-sm text-red-600 disabled:text-slate-300"
                         >
                           <IconTrash className="h-4 w-4" />
                         </button>
@@ -275,14 +275,14 @@ const StatusNaskahPanel = () => {
                       <div className="flex justify-end gap-1.5">
                         <Link
                           to={`/panel/status-naskah/${s.id_status}`}
-                          className="btn-ghost btn-sm"
+                          className="btn-outline btn-sm"
                         >
                           <IconEye className="h-4 w-4" />
                           Detail
                         </Link>
                         <Link
                           to={`/panel/status-naskah/${s.id_status}/edit`}
-                          className="btn-ghost btn-sm"
+                          className="btn-outline btn-sm"
                         >
                           <IconEdit className="h-4 w-4" />
                           Edit
@@ -296,7 +296,7 @@ const StatusNaskahPanel = () => {
                               ? "Status yang masih dipakai naskah tidak dapat dihapus."
                               : "Hapus status"
                           }
-                          className="btn-ghost btn-sm text-red-600 disabled:text-slate-300"
+                          className="btn-outline btn-sm text-red-600 disabled:text-slate-300"
                         >
                           <IconTrash className="h-4 w-4" />
                         </button>
@@ -316,7 +316,7 @@ const StatusNaskahPanel = () => {
         subtitle={hapus?.nama}
         footer={
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setHapus(null)} className="btn-ghost">
+            <button type="button" onClick={() => setHapus(null)} className="btn-outline">
               Batal
             </button>
             <button

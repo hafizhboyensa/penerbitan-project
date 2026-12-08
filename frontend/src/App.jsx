@@ -31,6 +31,8 @@ import NotFound from "./components/NotFound";
 import DashboardAdmin from "./pages/panel/DashboardAdmin";
 import DashboardSuperAdmin from "./pages/panel/DashboardSuperAdmin";
 import KelolaPengguna from "./pages/panel/KelolaPengguna";
+import DetailPengguna from "./pages/panel/DetailPengguna";
+import FormPengguna from "./pages/panel/FormPengguna";
 import KelolaNaskah from "./pages/panel/KelolaNaskah";
 import DetailNaskah from "./pages/panel/DetailNaskah";
 import EditNaskah from "./pages/panel/EditNaskah";
@@ -43,8 +45,11 @@ import FormStatus from "./pages/panel/FormStatus";
 import DetailStatus from "./pages/panel/DetailStatus";
 import RekapLaporan from "./pages/panel/RekapLaporan";
 import NotifikasiEmail from "./pages/panel/NotifikasiEmail";
+import FormTemplate from "./pages/panel/FormTemplate";
+import DetailTemplate from "./pages/panel/DetailTemplate";
 import LogAktivitas from "./pages/panel/LogAktivitas";
 import PengaturanSistem from "./pages/panel/PengaturanSistem";
+import FormPengaturan from "./pages/panel/FormPengaturan";
 import PesanNaskah from "./pages/penulis/PesanNaskah";
 import StatusNaskah from "./pages/penulis/StatusNaskah";
 import Notifikasi from "./pages/penulis/Notifikasi";
@@ -218,9 +223,30 @@ const App = () => {
           <Route path="status-naskah/:id/edit" element={hanyaSuperAdmin(<FormStatus />)} />
           <Route path="laporan" element={<RekapLaporan />} />
           <Route path="pengguna" element={hanyaSuperAdmin(<KelolaPengguna />)} />
+          <Route path="pengguna/:id" element={hanyaSuperAdmin(<DetailPengguna />)} />
+          <Route path="pengguna/:id/edit" element={hanyaSuperAdmin(<FormPengguna />)} />
           <Route path="notifikasi" element={hanyaSuperAdmin(<NotifikasiEmail />)} />
+          <Route path="notifikasi/tambah" element={hanyaSuperAdmin(<FormTemplate />)} />
+          <Route path="notifikasi/:id" element={hanyaSuperAdmin(<DetailTemplate />)} />
+          <Route path="notifikasi/:id/edit" element={hanyaSuperAdmin(<FormTemplate />)} />
           <Route path="log" element={hanyaSuperAdmin(<LogAktivitas />)} />
           <Route path="pengaturan" element={hanyaSuperAdmin(<PengaturanSistem />)} />
+          <Route
+            path="pengaturan/profil"
+            element={hanyaSuperAdmin(<FormPengaturan seksi="profil" />)}
+          />
+          <Route
+            path="pengaturan/rekening"
+            element={hanyaSuperAdmin(<FormPengaturan seksi="rekening" />)}
+          />
+          <Route
+            path="pengaturan/unggahan"
+            element={hanyaSuperAdmin(<FormPengaturan seksi="unggahan" />)}
+          />
+          <Route
+            path="pengaturan/keamanan"
+            element={hanyaSuperAdmin(<FormPengaturan seksi="keamanan" />)}
+          />
         </Route>
 
         {/* URL lama tetap diarahkan ke panel */}

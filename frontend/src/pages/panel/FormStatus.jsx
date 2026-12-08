@@ -196,7 +196,7 @@ const FormStatus = () => {
             <button
               type="button"
               onClick={() => navigate("/panel/status-naskah")}
-              className="btn-ghost"
+              className="btn-outline"
               disabled={menyimpan}
             >
               Batal

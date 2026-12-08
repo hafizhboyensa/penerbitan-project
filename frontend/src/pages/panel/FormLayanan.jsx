@@ -318,7 +318,7 @@ const FormLayanan = () => {
             <button
               type="button"
               onClick={() => navigate("/panel/layanan")}
-              className="btn-ghost"
+              className="btn-outline"
               disabled={menyimpan}
             >
               Batal

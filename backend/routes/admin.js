@@ -1580,8 +1580,10 @@ router.get(
   })
 );
 
-// Super admin boleh mengubah peran & status akun. Admin biasa hanya
-// dapat melihat daftar pengguna.
+// Super admin boleh mengubah nama, institusi, peran & status akun.
+// Email/nomor WhatsApp tetap hanya bisa diganti pemilik akun lewat
+// PUT /auth/profile dengan verifikasi. Admin biasa hanya dapat
+// melihat daftar pengguna.
 router.patch(
   "/pengguna/:id",
   hanyaSuperAdmin,
@@ -1589,7 +1591,7 @@ router.patch(
     const idPengguna = keInteger(req.params.id, "ID pengguna");
 
     const cek = await pool.query(
-      "SELECT id_pengguna, nama_lengkap, role FROM pengguna WHERE id_pengguna = $1::integer LIMIT 1",
+      "SELECT id_pengguna, nama_lengkap, institusi, role FROM pengguna WHERE id_pengguna = $1::integer LIMIT 1",
       [idPengguna]
     );
     if (cek.rows.length === 0) throw notFound("Pengguna tidak ditemukan");
@@ -1599,6 +1601,20 @@ router.patch(
         ? cek.rows[0].role
         : pilihanValid(teks(req.body.role), ROLE_VALID, "Role");
     const aktif = keBoolean(req.body.aktif, true);
+
+    const namaLengkap =
+      req.body.nama_lengkap === undefined
+        ? cek.rows[0].nama_lengkap
+        : teks(req.body.nama_lengkap);
+    if (!namaLengkap) throw badRequest("Nama lengkap wajib diisi");
+    if (namaLengkap.length > 150)
+      throw badRequest("Nama lengkap maksimal 150 karakter");
+
+    const institusiMentah =
+      req.body.institusi === undefined ? cek.rows[0].institusi : teks(req.body.institusi);
+    if (institusiMentah && institusiMentah.length > 255)
+      throw badRequest("Institusi maksimal 255 karakter");
+    const institusi = institusiMentah || null;
 
     // Cegah super admin menurunkan/menonaktifkan akunnya sendiri agar
     // tidak ada kemungkinan kehilangan akses panel.
@@ -1613,10 +1629,11 @@ router.patch(
 
     const hasil = await pool.query(
       `UPDATE pengguna
-       SET role = $1::character varying, aktif = $2::boolean, updated_at = now()
-       WHERE id_pengguna = $3::integer
+       SET nama_lengkap = $1::character varying, institusi = $2::character varying,
+           role = $3::character varying, aktif = $4::boolean, updated_at = now()
+       WHERE id_pengguna = $5::integer
        RETURNING id_pengguna`,
-      [role, aktif, idPengguna]
+      [namaLengkap, institusi, role, aktif, idPengguna]
     );
 
     await catatLog({
@@ -1624,7 +1641,7 @@ router.patch(
       role: req.user.role,
       aksi: "Ubah Pengguna",
       objek: "Pengguna",
-      detail: `${cek.rows[0].nama_lengkap} -> ${role} (${aktif ? "aktif" : "nonaktif"})`,
+      detail: `${namaLengkap} -> ${role} (${aktif ? "aktif" : "nonaktif"})`,
     });
 
     const diperbarui = await pool.query(`${SELECT_PENGGUNA} WHERE u.id_pengguna = $1::integer`, [
@@ -1742,6 +1759,66 @@ router.get(
   })
 );
 
+// id_template dibuat dari nama: huruf kecil, non-alfanumerik menjadi "-",
+// strip berlebih dibuang; nama kosong menghasilkan "template".
+const slugTemplate = (nama) =>
+  nama
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "template";
+
+router.post(
+  "/template",
+  hanyaSuperAdmin,
+  asyncHandler(async (req, res) => {
+    const nama = teks(req.body.nama);
+    const deskripsi = teks(req.body.deskripsi) || null;
+    const subjek = teks(req.body.subjek);
+    const isi = teks(req.body.isi);
+    const jenis = pilihanValid(teks(req.body.jenis), ["email", "sistem"], "Jenis");
+
+    if (!nama) throw badRequest("Nama template wajib diisi");
+    if (nama.length > 150) throw badRequest("Nama template maksimal 150 karakter");
+    if (!subjek) throw badRequest("Subjek template wajib diisi");
+    if (subjek.length > 255) throw badRequest("Subjek maksimal 255 karakter");
+    if (!isi) throw badRequest("Isi template wajib diisi");
+
+    const dasar = slugTemplate(nama);
+    let idTemplate = dasar;
+    let suffix = 2;
+    for (;;) {
+      const cek = await pool.query(
+        "SELECT 1 FROM template_notifikasi WHERE id_template = $1::character varying LIMIT 1",
+        [idTemplate]
+      );
+      if (cek.rows.length === 0) break;
+      idTemplate = `${dasar}-${suffix}`;
+      suffix += 1;
+    }
+
+    const hasil = await pool.query(
+      `INSERT INTO template_notifikasi (id_template, nama, deskripsi, subjek, isi, jenis, diperbarui)
+       VALUES ($1::character varying, $2::character varying, $3::text,
+               $4::character varying, $5::text, $6::character varying, now())
+       RETURNING id_template, nama, deskripsi, subjek, isi, jenis, diperbarui, created_at`,
+      [idTemplate, nama, deskripsi, subjek, isi, jenis]
+    );
+
+    await catatLog({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Tambah Template",
+      objek: "Template Notifikasi",
+      detail: `Tambah template ${nama}`,
+    });
+
+    res.status(201).json({
+      message: "Template berhasil ditambahkan",
+      template: serializeTemplate(hasil.rows[0]),
+    });
+  })
+);
+
 router.patch(
   "/template/:id",
   hanyaSuperAdmin,
@@ -1755,15 +1832,35 @@ router.patch(
     if (subjek.length > 255) throw badRequest("Subjek maksimal 255 karakter");
     if (!isi) throw badRequest("Isi template wajib diisi");
 
+    const cek = await pool.query(
+      `SELECT id_template, nama, deskripsi FROM template_notifikasi
+       WHERE id_template = $1::character varying LIMIT 1`,
+      [idTemplate]
+    );
+    if (cek.rows.length === 0) throw notFound("Template tidak ditemukan");
+
+    // Nama/deskripsi opsional: tidak dikirim mempertahankan nilai lama.
+    const nama =
+      req.body.nama === undefined ? cek.rows[0].nama : teks(req.body.nama);
+    if (!nama) throw badRequest("Nama template wajib diisi");
+    if (nama.length > 150) throw badRequest("Nama template maksimal 150 karakter");
+
+    const deskripsi =
+      req.body.deskripsi === undefined
+        ? cek.rows[0].deskripsi
+        : teks(req.body.deskripsi) || null;
+
     const hasil = await pool.query(
       `UPDATE template_notifikasi
-       SET subjek = $1::character varying,
-           isi = $2::text,
-           jenis = $3::character varying,
+       SET nama = $1::character varying,
+           deskripsi = $2::text,
+           subjek = $3::character varying,
+           isi = $4::text,
+           jenis = $5::character varying,
            diperbarui = now()
-       WHERE id_template = $4::character varying
+       WHERE id_template = $6::character varying
        RETURNING id_template, nama, deskripsi, subjek, isi, jenis, diperbarui, created_at`,
-      [subjek, isi, jenis, idTemplate]
+      [nama, deskripsi, subjek, isi, jenis, idTemplate]
     );
 
     if (hasil.rows.length === 0) throw notFound("Template tidak ditemukan");

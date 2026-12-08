@@ -128,6 +128,7 @@ export const templateKeUI = (item) => ({
   isi: item.isi ?? "",
   jenis: item.jenis ?? "email",
   diperbarui: item.diperbarui ? formatShortDate(item.diperbarui) : "—",
+  dibuat: item.created_at ? formatShortDate(item.created_at) : "—",
 });
 
 /** "2026-11" -> "Nov" untuk label grafik batang. */

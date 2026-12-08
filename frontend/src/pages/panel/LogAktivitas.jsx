@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Pagination from "../../components/ui/Pagination";
-import Badge, { RoleBadge } from "../../components/ui/Badge";
+import Dropdown from "../../components/ui/Dropdown";
+import Badge from "../../components/ui/Badge";
 import { IconAlert, IconRefresh, IconSearch } from "../../components/icons";
-import { initials } from "../../lib/format";
+import { initials, roleLabel } from "../../lib/format";
 import api, { getErrorMessage } from "../../lib/api";
 import { logKeUI } from "../../lib/admin";
 
@@ -28,11 +29,9 @@ const AKSI_VARIANTS = {
 const LogAktivitas = () => {
   const [data, setData] = useState([]);
   const [opsiAksi, setOpsiAksi] = useState([]);
-  const [opsiPengguna, setOpsiPengguna] = useState([]);
   const [memuat, setMemuat] = useState(true);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
-  const [pengguna, setPengguna] = useState("Semua pengguna");
   const [role, setRole] = useState("Semua role");
   const [aksi, setAksi] = useState("Semua aksi");
   const [page, setPage] = useState(1);
@@ -47,13 +46,11 @@ const LogAktivitas = () => {
             q: q.trim() || undefined,
             role: role === "Semua role" ? undefined : role,
             aksi: aksi === "Semua aksi" ? undefined : aksi,
-            pengguna: pengguna === "Semua pengguna" ? undefined : pengguna,
           },
           signal,
         });
         setData((res.data.log ?? []).map(logKeUI));
         setOpsiAksi(res.data.opsi_aksi ?? []);
-        setOpsiPengguna(res.data.opsi_pengguna ?? []);
       } catch (err) {
         if (err?.code === "ERR_CANCELED") return;
         setError(getErrorMessage(err, "Gagal memuat log aktivitas."));
@@ -61,7 +58,7 @@ const LogAktivitas = () => {
         if (!signal?.aborted) setMemuat(false);
       }
     },
-    [q, role, aksi, pengguna]
+    [q, role, aksi]
   );
 
   useEffect(() => {
@@ -75,12 +72,8 @@ const LogAktivitas = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [q, pengguna, role, aksi]);
+  }, [q, role, aksi]);
 
-  const daftarPengguna = useMemo(
-    () => ["Semua pengguna", ...opsiPengguna],
-    [opsiPengguna]
-  );
   const daftarAksi = useMemo(() => ["Semua aksi", ...opsiAksi], [opsiAksi]);
 
   const hasil = data;
@@ -109,7 +102,7 @@ const LogAktivitas = () => {
       </div>
 
       <Card>
-        <div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="relative sm:col-span-2 lg:col-span-1">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -121,37 +114,27 @@ const LogAktivitas = () => {
               className="input pl-9"
             />
           </div>
-          <select
-            value={pengguna}
-            onChange={(e) => setPengguna(e.target.value)}
-            aria-label="Filter pengguna"
-            className="input"
-          >
-            {daftarPengguna.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-          <select
+          <Dropdown
+            id="log-role"
+            ariaLabel="Filter role"
             value={role}
-            onChange={(e) => setRole(e.target.value)}
-            aria-label="Filter role"
-            className="input"
-          >
-            <option>Semua role</option>
-            <option value="penulis">Penulis</option>
-            <option value="admin">Admin</option>
-            <option value="super_admin">Super Admin</option>
-          </select>
-          <select
+            onChange={setRole}
+            options={[
+              { value: "Semua role", label: "Semua role" },
+              { value: "penulis", label: "Penulis" },
+              { value: "admin", label: "Admin" },
+              { value: "super_admin", label: "Super Admin" },
+            ]}
+            className="w-full"
+          />
+          <Dropdown
+            id="log-aksi"
+            ariaLabel="Filter aksi"
             value={aksi}
-            onChange={(e) => setAksi(e.target.value)}
-            aria-label="Filter aksi"
-            className="input"
-          >
-            {daftarAksi.map((a) => (
-              <option key={a}>{a}</option>
-            ))}
-          </select>
+            onChange={setAksi}
+            options={daftarAksi}
+            className="w-full"
+          />
         </div>
       </Card>
 
@@ -213,7 +196,13 @@ const LogAktivitas = () => {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                          l.role === "penulis"
+                            ? "bg-navy-700 text-white"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
                         {initials(l.pengguna)}
                       </span>
                       <span className="max-w-[220px] truncate text-sm text-ink">
@@ -221,8 +210,8 @@ const LogAktivitas = () => {
                       </span>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-5 py-4">
-                    <RoleBadge role={l.role} />
+                  <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                    {roleLabel(l.role)}
                   </td>
                   <td className="whitespace-nowrap px-5 py-4">
                     <Badge variant={AKSI_VARIANTS[l.aksi] ?? "slate"} dot={false}>
