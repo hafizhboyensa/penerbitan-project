@@ -6,7 +6,7 @@ import Card from "../../components/ui/Card";
 import Pagination from "../../components/ui/Pagination";
 import Dropdown from "../../components/ui/Dropdown";
 import { StatusBadge } from "../../components/ui/Badge";
-import { IconEdit, IconEye, IconSearch } from "../../components/icons";
+import { IconEdit, IconEye, IconPlus, IconSearch } from "../../components/icons";
 import { initials, roleLabel } from "../../lib/format";
 import { penggunaKeUI } from "../../lib/admin";
 
@@ -95,6 +95,17 @@ const KelolaPengguna = () => {
       <PageHeader
         title="Kelola Pengguna"
         subtitle="Pantau akun penulis, admin, dan super admin. Ubah peran atau status akun (khusus super admin)."
+        action={
+          <button
+            type="button"
+            onClick={() => navigate("/panel/pengguna/tambah")}
+            className="btn-primary"
+            disabled={loading}
+          >
+            <IconPlus className="h-4 w-4" />
+            Tambah Pengguna
+          </button>
+        }
       />
 
       {pesan && (
@@ -190,7 +201,7 @@ const KelolaPengguna = () => {
               <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
                 <th className="px-5 py-3">Nama</th>
                 <th className="px-5 py-3">No. Kontak</th>
-                <th className="px-5 py-3">Role</th>
+                <th className="px-5 py-3">Email</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
@@ -228,7 +239,9 @@ const KelolaPengguna = () => {
                           <p className="truncate text-sm font-semibold text-ink">
                             {u.nama_lengkap}
                           </p>
-                          <p className="truncate text-xs text-muted-light">{u.email}</p>
+                          <p className="truncate text-xs text-muted-light">
+                            {roleLabel(u.role)}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -236,7 +249,7 @@ const KelolaPengguna = () => {
                       {u.no_kontak || "—"}
                     </td>
                     <td className="px-5 py-4 text-sm text-ink">
-                      {roleLabel(u.role)}
+                      {u.email}
                     </td>
                     <td className="px-5 py-4">
                       <StatusBadge

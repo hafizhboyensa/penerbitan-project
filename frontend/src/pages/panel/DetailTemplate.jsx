@@ -126,7 +126,7 @@ const DetailTemplate = () => {
       
       <Card>
         <div className="border-b border-line px-5 py-4">
-          <h2 className="card-title">Pratinjau Email</h2>
+          <h2 className="card-title">Pratinjau Notifikasi</h2>
           <p className="card-subtitle">{jenisLabel(template.jenis)}</p>
         </div>
 

@@ -97,7 +97,7 @@ const NotifikasiEmail = () => {
                     <p className="mt-1 text-xs leading-5 text-muted-light">{t.deskripsi}</p>
                   )}
                   <p className="mt-2 flex flex-wrap items-center gap-2">
-                    <Badge variant={t.jenis === "email" ? "blue" : "slate"} dot={false}>
+                    <Badge variant={t.jenis === "email" ? "slate" : "slate"} dot={false}>
                       {t.jenis === "email" ? "Email" : "Sistem"}
                     </Badge>
                     <span className="text-[11px] text-muted-light">

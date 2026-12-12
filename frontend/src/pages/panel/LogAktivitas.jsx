@@ -13,17 +13,29 @@ const PER_HALAMAN = 10;
 
 const AKSI_VARIANTS = {
   "Buat Pesanan": "blue",
-  Login: "slate",
-  "Konfirmasi Pembayaran": "green",
-  "Ubah Pengaturan": "violet",
-  "Tolak Pembayaran": "red",
-  "Perbarui Status": "orange",
-  "Tandai Revisi": "amber",
-  "Tambah Pengguna": "teal",
-  "Ubah Layanan": "violet",
+  Login: "blue",
+  "Konfirmasi Pembayaran": "blue",
+  "Ubah Pengaturan": "blue",
+  "Tolak Pembayaran": "blue",
+  "Perbarui Status": "blue",
+  "Tandai Revisi": "blue",
+  "Tambah Pengguna": "blue",
+  "Ubah Layanan": "blue",
   "Kirim Notifikasi": "blue",
-  "Unggah Revisi": "amber",
-  "Nonaktifkan Layanan": "slate",
+  "Unggah Revisi": "blue",
+  "Nonaktifkan Layanan": "blue",
+  // "Buat Pesanan": "blue",
+  // Login: "slate",
+  // "Konfirmasi Pembayaran": "green",
+  // "Ubah Pengaturan": "violet",
+  // "Tolak Pembayaran": "red",
+  // "Perbarui Status": "orange",
+  // "Tandai Revisi": "amber",
+  // "Tambah Pengguna": "teal",
+  // "Ubah Layanan": "violet",
+  // "Kirim Notifikasi": "blue",
+  // "Unggah Revisi": "amber",
+  // "Nonaktifkan Layanan": "slate",
 };
 
 const LogAktivitas = () => {
@@ -167,7 +179,6 @@ const LogAktivitas = () => {
               <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
                 <th className="px-5 py-3">Waktu</th>
                 <th className="px-5 py-3">Pengguna</th>
-                <th className="px-5 py-3">Role</th>
                 <th className="px-5 py-3">Aksi</th>
                 <th className="px-5 py-3">Objek Terkait</th>
               </tr>
@@ -175,14 +186,14 @@ const LogAktivitas = () => {
             <tbody className="divide-y divide-line">
               {memuat && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-light">
                     Memuat log aktivitas…
                   </td>
                 </tr>
               )}
               {!memuat && tampil.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada aktivitas yang cocok.
                   </td>
                 </tr>
@@ -195,26 +206,28 @@ const LogAktivitas = () => {
                     <p className="text-xs text-muted-light">{l.jam}</p>
                   </td>
                   <td className="px-5 py-4">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
-                          l.role === "penulis"
-                            ? "bg-navy-700 text-white"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {initials(l.pengguna)}
-                      </span>
-                      <span className="max-w-[220px] truncate text-sm text-ink">
-                        {l.pengguna}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
-                    {roleLabel(l.role)}
+                    <div className="flex items-center gap-3">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                            l.role === "penulis"
+                              ? "bg-navy-700 text-white"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {initials(l.pengguna)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {l.pengguna}
+                          </p>
+                          <p className="truncate text-xs text-muted-light">
+                            {roleLabel(l.role)}
+                          </p>
+                        </div>
+                      </div>
                   </td>
                   <td className="whitespace-nowrap px-5 py-4">
-                    <Badge variant={AKSI_VARIANTS[l.aksi] ?? "slate"} dot={false}>
+                    <Badge variant={AKSI_VARIANTS[l.aksi] ?? "blue"} dot={false}>
                       {l.aksi}
                     </Badge>
                   </td>

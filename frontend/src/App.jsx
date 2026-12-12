@@ -33,10 +33,12 @@ import DashboardSuperAdmin from "./pages/panel/DashboardSuperAdmin";
 import KelolaPengguna from "./pages/panel/KelolaPengguna";
 import DetailPengguna from "./pages/panel/DetailPengguna";
 import FormPengguna from "./pages/panel/FormPengguna";
+import FormTambahPengguna from "./pages/panel/FormTambahPengguna";
 import KelolaNaskah from "./pages/panel/KelolaNaskah";
 import DetailNaskah from "./pages/panel/DetailNaskah";
 import EditNaskah from "./pages/panel/EditNaskah";
 import KelolaPembayaran from "./pages/panel/KelolaPembayaran";
+import DetailPembayaran from "./pages/panel/DetailPembayaran";
 import LayananPenerbitan from "./pages/panel/LayananPenerbitan";
 import FormLayanan from "./pages/panel/FormLayanan";
 import DetailLayanan from "./pages/panel/DetailLayanan";
@@ -50,6 +52,7 @@ import DetailTemplate from "./pages/panel/DetailTemplate";
 import LogAktivitas from "./pages/panel/LogAktivitas";
 import PengaturanSistem from "./pages/panel/PengaturanSistem";
 import FormPengaturan from "./pages/panel/FormPengaturan";
+import DetailPengaturan from "./pages/panel/DetailPengaturan";
 import PesanNaskah from "./pages/penulis/PesanNaskah";
 import StatusNaskah from "./pages/penulis/StatusNaskah";
 import Notifikasi from "./pages/penulis/Notifikasi";
@@ -57,6 +60,7 @@ import Profil from "./pages/penulis/Profil";
 import UbahProfil from "./pages/penulis/UbahProfil";
 import UbahKataSandi from "./pages/penulis/UbahKataSandi";
 import DetailNaskahPenulis from "./pages/penulis/DetailNaskah";
+import KirimBuktiPembayaran from "./pages/penulis/KirimBuktiPembayaran";
 import LengkapiProfilGoogle from "./pages/penulis/LengkapiProfilGoogle";
 
 /* ------------------------------------------------------------------ */
@@ -84,7 +88,6 @@ const panelMenu = [
         to: "/panel/pembayaran",
         label: "Kelola Pembayaran",
         icon: IconWallet,
-        badge: 2,
         roles: ["admin", "super_admin"],
       },
     ],
@@ -92,7 +95,7 @@ const panelMenu = [
   {
     label: "Master Data",
     items: [
-      { to: "/panel/layanan", label: "Layanan Penerbitan", icon: IconShop, roles: ["admin", "super_admin"] },
+      { to: "/panel/layanan", label: "Layanan Penerbitan", icon: IconShop, roles: ["super_admin"] },
       {
         to: "/panel/status-naskah",
         label: "Status Naskah",
@@ -127,13 +130,13 @@ const panelMenu = [
         icon: IconBell,
         roles: ["super_admin"],
       },
-      { to: "/panel/log", label: "Log Aktivitas", icon: IconHistory, roles: ["super_admin"] },
       {
         to: "/panel/pengaturan",
         label: "Pengaturan Sistem",
         icon: IconShield,
         roles: ["super_admin"],
       },
+      { to: "/panel/log", label: "Log Aktivitas", icon: IconHistory, roles: ["super_admin"] },
     ],
   },
 ];
@@ -213,6 +216,7 @@ const App = () => {
           <Route path="naskah/:id" element={<DetailNaskah />} />
           <Route path="naskah/:id/edit" element={<EditNaskah />} />
           <Route path="pembayaran" element={<KelolaPembayaran />} />
+          <Route path="pembayaran/:id" element={<DetailPembayaran />} />
           <Route path="layanan" element={<LayananPenerbitan />} />
           <Route path="layanan/tambah" element={<FormLayanan />} />
           <Route path="layanan/:id" element={<DetailLayanan />} />
@@ -225,6 +229,10 @@ const App = () => {
           <Route path="pengguna" element={hanyaSuperAdmin(<KelolaPengguna />)} />
           <Route path="pengguna/:id" element={hanyaSuperAdmin(<DetailPengguna />)} />
           <Route path="pengguna/:id/edit" element={hanyaSuperAdmin(<FormPengguna />)} />
+          <Route
+            path="pengguna/tambah"
+            element={hanyaSuperAdmin(<FormTambahPengguna />)}
+          />
           <Route path="notifikasi" element={hanyaSuperAdmin(<NotifikasiEmail />)} />
           <Route path="notifikasi/tambah" element={hanyaSuperAdmin(<FormTemplate />)} />
           <Route path="notifikasi/:id" element={hanyaSuperAdmin(<DetailTemplate />)} />
@@ -233,18 +241,34 @@ const App = () => {
           <Route path="pengaturan" element={hanyaSuperAdmin(<PengaturanSistem />)} />
           <Route
             path="pengaturan/profil"
+            element={hanyaSuperAdmin(<DetailPengaturan seksi="profil" />)}
+          />
+          <Route
+            path="pengaturan/profil/edit"
             element={hanyaSuperAdmin(<FormPengaturan seksi="profil" />)}
           />
           <Route
             path="pengaturan/rekening"
+            element={hanyaSuperAdmin(<DetailPengaturan seksi="rekening" />)}
+          />
+          <Route
+            path="pengaturan/rekening/edit"
             element={hanyaSuperAdmin(<FormPengaturan seksi="rekening" />)}
           />
           <Route
             path="pengaturan/unggahan"
+            element={hanyaSuperAdmin(<DetailPengaturan seksi="unggahan" />)}
+          />
+          <Route
+            path="pengaturan/unggahan/edit"
             element={hanyaSuperAdmin(<FormPengaturan seksi="unggahan" />)}
           />
           <Route
             path="pengaturan/keamanan"
+            element={hanyaSuperAdmin(<DetailPengaturan seksi="keamanan" />)}
+          />
+          <Route
+            path="pengaturan/keamanan/edit"
             element={hanyaSuperAdmin(<FormPengaturan seksi="keamanan" />)}
           />
         </Route>
@@ -266,6 +290,7 @@ const App = () => {
           <Route path="pesan" element={<PesanNaskah />} />
           <Route path="status" element={<StatusNaskah />} />
           <Route path="status/:id" element={<DetailNaskahPenulis />} />
+          <Route path="status/:id/kirim-bukti" element={<KirimBuktiPembayaran />} />
           <Route path="notifikasi" element={<Notifikasi />} />
           <Route path="profil">
             <Route index element={<Profil />} />

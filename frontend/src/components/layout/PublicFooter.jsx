@@ -13,25 +13,6 @@ const KONTAK_WHATSAPP = [
   },
 ];
 
-const TAUTAN_SOSIAL = [
-  {
-    label: "Shopee",
-    handle: "literasilangsungterbit",
-    href: "https://shopee.co.id/literasilangsungterbit",
-    bg: "bg-[#FFEDD4]",
-    color: "#CA3500",
-    ikon: "shopee",
-  },
-  {
-    label: "YouTube",
-    handle: "@langsungterbit",
-    href: "https://www.youtube.com/@langsungterbit",
-    bg: "bg-[#FFE2E2]",
-    color: "#C10007",
-    ikon: "youtube",
-  },
-];
-
 const IkonLokasi = () => (
   <svg
     viewBox="0 0 16 16"
@@ -103,44 +84,6 @@ const IkonWhatsApp = () => (
   </svg>
 );
 
-const IkonSosial = ({ jenis, color }) =>
-  jenis === "shopee" ? (
-    <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-4 h-4">
-      <path
-        d="M4 1.33333L2 4V13.3333C2 13.687 2.14048 14.0261 2.39052 14.2761C2.64057 14.5262 2.97971 14.6667 3.33333 14.6667H12.6667C13.0203 14.6667 13.3594 14.5262 13.6095 14.2761C13.8595 14.0261 14 13.687 14 13.3333V4L12 1.33333H4Z"
-        stroke={color}
-        strokeWidth="1.33333"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M2 4H14"
-        stroke={color}
-        strokeWidth="1.33333"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M10.6667 6.66667C10.6667 7.37391 10.3857 8.05219 9.88562 8.55229C9.38552 9.05238 8.70724 9.33333 8 9.33333C7.29276 9.33333 6.61448 9.05238 6.11438 8.55229C5.61428 8.05219 5.33333 7.37391 5.33333 6.66667"
-        stroke={color}
-        strokeWidth="1.33333"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-4 h-4">
-      <circle cx="8" cy="8" r="6.66667" stroke={color} strokeWidth="1.33333" />
-      <path
-        d="M6.66667 5.33334L10.6667 8L6.66667 10.6667V5.33334Z"
-        stroke={color}
-        strokeWidth="1.33333"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-
 /**
  * Footer lengkap untuk landing page.
  * `id="kontak"` dipakai sebagai target anchor menu navbar.
@@ -169,7 +112,7 @@ const PublicFooter = ({ className = "" }) => {
     id="kontak"
     className={`w-full scroll-mt-20 border-t border-slate-200 bg-[#F8FAFC] ${className}`}
   >
-    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 py-14 md:grid-cols-3">
+    <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 py-14 md:grid-cols-2 md:gap-16">
       {/* Brand Column */}
       <div>
         <div className="flex items-center gap-2.5">
@@ -235,61 +178,7 @@ const PublicFooter = ({ className = "" }) => {
         </p>
       </div>
 
-      {/* Social & Store Column */}
-      <div>
-        <p className="text-sm font-semibold leading-5 text-[#0F172B]">
-          Ikuti &amp; belanja buku kami
-        </p>
-        <div className="mt-4 flex flex-col gap-2">
-          {TAUTAN_SOSIAL.map((sosial) => (
-            <a
-              key={sosial.label}
-              href={sosial.href}
-              target="_blank"
-              rel="noreferrer"
-              className="-mx-1 flex min-h-[44px] items-center gap-3 rounded-lg px-1 transition-colors hover:bg-slate-100"
-            >
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${sosial.bg}`}
-              >
-                <IkonSosial jenis={sosial.ikon} color={sosial.color} />
-              </div>
-              <div>
-                <p className="text-xs leading-4 text-[#62748E]">{sosial.label}</p>
-                <p className="text-sm font-semibold leading-5 text-[#314158]">
-                  {sosial.handle}
-                </p>
-              </div>
-            </a>
-          ))}
-
-          <a
-            href="https://www.youtube.com/@langsungterbit"
-            target="_blank"
-            rel="noreferrer"
-            className="-mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 text-[#1E3A5F] hover:underline"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-4 h-4 shrink-0"
-            >
-              <path
-                d="M3.33333 3.33324C3.33326 3.09864 3.39509 2.86816 3.51258 2.6651C3.63008 2.46204 3.79907 2.29357 4.0025 2.1767C4.20592 2.05984 4.43658 1.99872 4.67119 1.99952C4.90579 2.00032 5.13603 2.063 5.33866 2.18124L13.3367 6.84657C13.5385 6.96369 13.7061 7.13174 13.8226 7.33391C13.9392 7.53608 14.0006 7.7653 14.0008 7.99867C14.001 8.23203 13.94 8.46135 13.8238 8.66373C13.7076 8.8661 13.5403 9.03444 13.3387 9.15191L5.33866 13.8186C5.13603 13.9368 4.90579 13.9995 4.67119 14.0003C4.43658 14.0011 4.20592 13.94 4.0025 13.8231C3.79907 13.7062 3.63008 13.5378 3.51258 13.3347C3.39509 13.1317 3.33326 12.9012 3.33333 12.6666V3.33324Z"
-                stroke="#1E3A5F"
-                strokeWidth="1.33333"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="text-sm font-semibold leading-5">
-              Tonton Video Ulasan Buku
-            </span>
-          </a>
-        </div>
-      </div>
-    </div>
+  </div>
 
     <div className="border-t border-slate-200 px-6 py-5 text-center">
       <p className="text-sm leading-5 text-[#62748E]">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Modal from "../../components/ui/Modal";
@@ -18,6 +18,8 @@ import { hitungTahap, statusPipeline } from "../../lib/penulis";
 const DetailNaskah = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const pesanSukses = location.state?.pesan ?? "";
 
   const [naskah, setNaskah] = useState(null);
   const [statusList, setStatusList] = useState([]);
@@ -64,7 +66,10 @@ const DetailNaskah = () => {
 
       setMemuatPreview(true);
       try {
-        const endpoint = `/penulis/naskah/${id}/bukti/view`;
+        const endpoint =
+          preview.type === "riwayat-bukti"
+            ? preview.url.replace(/^\/api/, "")
+            : `/penulis/naskah/${id}/bukti/view`;
         const res = await api.get(endpoint, {
           responseType: "blob",
         });
@@ -134,6 +139,7 @@ const DetailNaskah = () => {
   ].filter(Boolean).length;
   const pembayaranTerbaru =
     naskah.riwayat_pembayaran?.[0] ?? naskah.pembayaran;
+  const historiPembayaran = naskah?.riwayat_pembayaran_histori ?? [];
   const nilaiBankPengirim = [
     pembayaranTerbaru?.bank_asal,
     pembayaranTerbaru?.nama_pengirim,
@@ -209,6 +215,12 @@ const DetailNaskah = () => {
         leading={tombolKembali}
       />
 
+      {pesanSukses && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          {pesanSukses}
+        </div>
+      )}
+
       {naskah && (
         <>
           <Card>
@@ -221,6 +233,23 @@ const DetailNaskah = () => {
               <p className="text-lg font-bold leading-snug text-ink">
                 {naskah.judul || "—"}
               </p>
+
+              {pembayaranTerbaru?.status === "ditolak" && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-5 text-red-700">
+                  <p className="font-semibold">Pembayaran ditolak:</p>
+                  <p className="mt-1">
+                    {pembayaranTerbaru.catatan_admin ||
+                      "Bukti pembayaran tidak dapat diverifikasi. Silakan kirim bukti transfer terbaru."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/penulis/status/${id}/kirim-bukti`)}
+                    className="btn-primary mt-3"
+                  >
+                    Kirim Bukti Pembayaran Terbaru
+                  </button>
+                </div>
+              )}
 
               <div>
                 {Array.isArray(naskah.daftar_penulis) && naskah.daftar_penulis.length > 1 ? (
@@ -350,6 +379,79 @@ const DetailNaskah = () => {
               )}
             </div>
           </Card>
+
+          <Card>
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="card-title">Riwayat Pembayaran</h2>
+              <p className="card-subtitle">Jejak perubahan pembayaran</p>
+            </div>
+            <div className="px-5 py-5">
+              {historiPembayaran.length ? (
+                <ol className="space-y-4 border-l border-line pl-5">
+                  {historiPembayaran.map((r) => (
+                    <li
+                      key={r.id}
+                      className="relative border-b border-line pb-4 last:border-b-0 last:pb-0"
+                    >
+                      <span className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full bg-navy-600 ring-4 ring-white" />
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p
+                            className={`text-sm font-semibold capitalize ${
+                              r.status === "terkonfirmasi"
+                                ? "text-blue-700"
+                                : r.status === "ditolak"
+                                  ? "text-red-600"
+                                  : "text-slate-600"
+                            }`}
+                          >
+                            {r.status || "Status diperbarui"}
+                          </p>
+                          <p className="text-xs text-muted-light">
+                            {formatDateTime(r.waktu)}
+                          </p>
+                          <p className="mt-1 text-sm text-muted break-words">
+                            {formatRupiah(r.jumlah)}
+                            {r.bank && r.bank !== "—" ? ` · ${r.bank}` : ""}
+                            {r.pengirim && r.pengirim !== "—"
+                              ? ` · ${r.pengirim}`
+                              : ""}
+                          </p>
+                        </div>
+                        {r.buktiUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreview({
+                                type: "riwayat-bukti",
+                                title: `Bukti Pembayaran ${r.kode}`,
+                                filename: `Riwayat-Bukti-${r.kode}.jpg`,
+                                url: r.buktiUrl,
+                              })
+                            }
+                            className="btn-outline btn-sm shrink-0"
+                          >
+                            <IconEye className="h-4 w-4" />
+                            Lihat Bukti
+                          </button>
+                        )}
+                      </div>
+                      {r.catatan && (
+                        <p className="mt-1 rounded-lg border border-line bg-slate-50/60 px-3 py-2 text-xs text-muted">
+                          <span className="font-semibold">Catatan admin:</span>{" "}
+                          {r.catatan}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-sm text-muted-light">
+                  Belum ada riwayat pembayaran.
+                </p>
+              )}
+            </div>
+          </Card>
         </>
       )}
 
@@ -365,9 +467,11 @@ const DetailNaskah = () => {
               type="button"
               onClick={() =>
                 downloadBlob(
-                  preview?.type === "bukti"
-                    ? `/penulis/naskah/${id}/bukti`
-                    : `/penulis/naskah/${id}/berkas`,
+                  preview?.type === "riwayat-bukti"
+                    ? preview.url
+                    : preview?.type === "bukti"
+                      ? `/penulis/naskah/${id}/bukti`
+                      : `/penulis/naskah/${id}/berkas`,
                   preview?.filename
                 )
               }
@@ -404,11 +508,19 @@ const DetailNaskah = () => {
                   Memuat pratinjau bukti bayar…
                 </div>
               ) : previewUrl ? (
-                <iframe
-                  src={previewUrl}
-                  title={preview.title}
-                  className="h-full w-full bg-white"
-                />
+                preview.type === "riwayat-bukti" ? (
+                  <img
+                    src={previewUrl}
+                    alt={preview.title}
+                    className="h-full w-full object-contain bg-white"
+                  />
+                ) : (
+                  <iframe
+                    src={previewUrl}
+                    title={preview.title}
+                    className="h-full w-full bg-white"
+                  />
+                )
               ) : (
                 <div className="flex flex-col items-center justify-center p-6 text-center">
                   <span className="flex h-16 w-16 items-center justify-center rounded-full bg-navy-50 text-navy-700 shadow-sm">

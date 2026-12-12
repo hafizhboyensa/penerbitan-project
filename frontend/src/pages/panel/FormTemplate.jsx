@@ -66,16 +66,6 @@ const FormTemplate = () => {
     muat();
   }, [muat]);
 
-  const kotor = Boolean(
-    modeEdit &&
-      template &&
-      (form.nama !== template.nama ||
-        form.deskripsi !== (template.deskripsi ?? "") ||
-        form.subjek !== template.subjek ||
-        form.isi !== template.isi ||
-        form.jenis !== template.jenis)
-  );
-
   // Mode edit: kembali ke halaman sebelumnya (detail bila masuk dari
   // detail, daftar bila masuk dari daftar). Entri langsung/refresh
   // tidak punya riwayat di aplikasi, fallback ke detail template ini.
@@ -95,7 +85,6 @@ const FormTemplate = () => {
   const mintaSimpan = (e) => {
     e.preventDefault();
     if (menyimpan) return;
-    if (modeEdit && !kotor) return;
 
     if (!form.nama.trim()) return setFormError("Nama template wajib diisi.");
     if (form.nama.trim().length > 150)
@@ -315,41 +304,28 @@ const FormTemplate = () => {
             </p>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-light">
-              {modeEdit
-                ? kotor
-                  ? "Ada perubahan yang belum disimpan."
-                  : "Tidak ada perubahan."
-                : "Isi form lalu simpan untuk menambahkan template."}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={klikBatal}
-                disabled={menyimpan}
-                className="btn-outline"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => setPratinjau(true)}
-                className="btn-outline"
-                disabled={menyimpan}
-              >
-                <IconEye className="h-4 w-4" />
-                Pratinjau
-              </button>
-              <button
-                type="submit"
-                disabled={menyimpan || (modeEdit && !kotor)}
-                className="btn-primary"
-              >
-                <IconCheckCircle className="h-4 w-4" />
-                {menyimpan ? "Menyimpan…" : "Simpan"}
-              </button>
-            </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={klikBatal}
+              disabled={menyimpan}
+              className="btn-outline"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => setPratinjau(true)}
+              className="btn-outline"
+              disabled={menyimpan}
+            >
+              <IconEye className="h-4 w-4" />
+              Pratinjau
+            </button>
+            <button type="submit" disabled={menyimpan} className="btn-primary">
+              <IconCheckCircle className="h-4 w-4" />
+              {menyimpan ? "Menyimpan…" : "Simpan"}
+            </button>
           </div>
         </form>
       </Card>

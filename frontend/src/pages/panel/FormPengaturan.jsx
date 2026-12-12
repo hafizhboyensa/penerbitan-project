@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
@@ -20,7 +20,7 @@ const BANK = ["Bank BRI", "Bank BCA", "Bank BNI", "Bank Mandiri"];
 
 // Kunci per bagian mengikuti KUNCI_PENGATURAN di backend. Simpan hanya
 // mengirim kunci bagiannya; kunci lain dipertahankan backend dari DB.
-const SEKSI_META = {
+export const SEKSI_META = {
   profil: {
     judul: "Profil Perusahaan",
     subtitle: "Identitas penerbit yang tampil di halaman publik.",
@@ -44,7 +44,7 @@ const SEKSI_META = {
 };
 
 /** Hanya ambil kunci yang dikenal form agar draft tetap bersih. */
-const rapikan = (nilai = {}) => ({
+export const rapikan = (nilai = {}) => ({
   namaCV: nilai.namaCV ?? BAWAAN.namaCV,
   logo: nilai.logo ?? BAWAAN.logo,
   email: nilai.email ?? BAWAAN.email,
@@ -63,13 +63,10 @@ const rapikan = (nilai = {}) => ({
   tokenReset: Number(nilai.tokenReset ?? BAWAAN.tokenReset),
 });
 
-const sebagian = (obj, kunci) => Object.fromEntries(kunci.map((k) => [k, obj[k]]));
-
 const FormPengaturan = ({ seksi }) => {
   const navigate = useNavigate();
   const meta = SEKSI_META[seksi];
 
-  const [form, setForm] = useState(rapikan());
   const [draft, setDraft] = useState(rapikan());
   const [memuat, setMemuat] = useState(true);
   const [error, setError] = useState("");
@@ -81,7 +78,6 @@ const FormPengaturan = ({ seksi }) => {
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(null);
   const [mengunggah, setMengunggah] = useState(false);
-  const [diperbarui, setDiperbarui] = useState(null);
 
   const muat = useCallback(async () => {
     setMemuat(true);
@@ -89,9 +85,7 @@ const FormPengaturan = ({ seksi }) => {
     try {
       const res = await api.get("/admin/pengaturan");
       const bersih = rapikan(res.data.pengaturan ?? {});
-      setForm(bersih);
       setDraft(bersih);
-      setDiperbarui(res.data.updated_at ?? null);
 
       const logo = res.data.pengaturan?.logo_file;
       setLogoUrl(logo ? `/api/pengaturan/logo?v=${Date.now()}` : null);
@@ -111,13 +105,6 @@ const FormPengaturan = ({ seksi }) => {
       if (logoPreview) URL.revokeObjectURL(logoPreview);
     },
     [logoPreview]
-  );
-
-  const kotor = useMemo(
-    () =>
-      JSON.stringify(sebagian(form, meta.kunci)) !==
-      JSON.stringify(sebagian(draft, meta.kunci)),
-    [form, draft, meta.kunci]
   );
 
   const ubah = (key, value) => {
@@ -148,7 +135,6 @@ const FormPengaturan = ({ seksi }) => {
 
       const res = await api.post("/admin/pengaturan/logo", data);
       const bersih = rapikan(res.data.pengaturan ?? {});
-      setForm(bersih);
       setDraft(bersih);
       setLogoUrl(`/api/pengaturan/logo?v=${Date.now()}`);
       resetLogoCache();
@@ -229,20 +215,34 @@ const FormPengaturan = ({ seksi }) => {
     }
   };
 
-  const batal = () => {
-    setDraft(form);
-    setLogoFile(null);
-    if (logoPreview) URL.revokeObjectURL(logoPreview);
-    setLogoPreview(null);
-    setPesan("");
-    setError("");
-  };
-
   const logoTampil = logoPreview ?? logoUrl;
 
   // Nilai bank dari database selalu menjadi opsi, walau di luar daftar umum.
   const opsiBank = [...BANK];
   if (draft.bank && !opsiBank.includes(draft.bank)) opsiBank.unshift(draft.bank);
+
+  // Tombol aksi di dalam card form, pola sama seperti edit Kelola Pengguna.
+  const tombolAksi = (
+    <div className="flex justify-end gap-2 pt-2">
+      <button
+        type="button"
+        onClick={() => navigate("/panel/pengaturan")}
+        disabled={menyimpan}
+        className="btn-outline"
+      >
+        Batal
+      </button>
+      <button
+        type="button"
+        onClick={mintaSimpan}
+        disabled={menyimpan}
+        className="btn-primary"
+      >
+        <IconCheckCircle className="h-4 w-4" />
+        {menyimpan ? "Menyimpan…" : "Simpan Pengaturan"}
+      </button>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -395,6 +395,8 @@ const FormPengaturan = ({ seksi }) => {
                 onChange={(e) => ubah("alamat", e.target.value)}
               />
             </div>
+
+            {tombolAksi}
           </div>
         </Card>
       )}
@@ -436,6 +438,8 @@ const FormPengaturan = ({ seksi }) => {
               Konfirmasi pembayaran dilakukan manual oleh admin setelah bukti transfer
               diperiksa.
             </p>
+
+            {tombolAksi}
           </div>
         </Card>
       )}
@@ -521,6 +525,8 @@ const FormPengaturan = ({ seksi }) => {
                 })}
               </div>
             </div>
+
+            {tombolAksi}
           </div>
         </Card>
       )}
@@ -544,40 +550,8 @@ const FormPengaturan = ({ seksi }) => {
               Token yang lebih singkat lebih aman, tetapi memberi waktu lebih sedikit
               bagi pengguna untuk membuka email.
             </p>
-          </div>
-        </Card>
-      )}
 
-      {!memuat && (
-        <Card>
-          <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-light">
-              {kotor ? "Ada perubahan yang belum disimpan." : "Semua perubahan tersimpan."}
-              {diperbarui && (
-                <span className="ml-1 text-xs">
-                  (terakhir diperbarui{" "}
-                  {new Date(diperbarui).toLocaleString("id-ID", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                  )
-                </span>
-              )}
-            </p>
-            <div className="flex gap-2">
-              <button type="button" onClick={batal} disabled={!kotor} className="btn-ghost">
-                Batalkan
-              </button>
-              <button
-                type="button"
-                onClick={mintaSimpan}
-                disabled={!kotor || menyimpan}
-                className="btn-primary"
-              >
-                <IconCheckCircle className="h-4 w-4" />
-                {menyimpan ? "Menyimpan…" : "Simpan Pengaturan"}
-              </button>
-            </div>
+            {tombolAksi}
           </div>
         </Card>
       )}

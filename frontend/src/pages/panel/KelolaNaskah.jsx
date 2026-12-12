@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
 import Pagination from "../../components/ui/Pagination";
-import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
+import { StatusBadge } from "../../components/ui/Badge";
 import {
   IconRefresh,
   IconSearch,
@@ -24,6 +24,9 @@ const FILTER_ANTREAN = [
   { id: "saya", label: "Ditangani Saya" },
   { id: "bebas", label: "Siap Diklaim" },
 ];
+
+const teksPenulis = (p) =>
+  p?.institusi ? `${p.nama} - ${p.institusi}` : (p?.nama ?? "—");
 
 const KelolaNaskah = () => {
   const navigate = useNavigate();
@@ -70,6 +73,13 @@ const KelolaNaskah = () => {
   const urutanPerStatus = useMemo(() => {
     const peta = new Map();
     statusList.forEach((s) => peta.set(s.id_status, s.urutan));
+    return peta;
+  }, [statusList]);
+
+  /** Peta id_status -> terhubung (true = alur, false = khusus). */
+  const statusAlurMap = useMemo(() => {
+    const peta = new Map();
+    statusList.forEach((s) => peta.set(s.id_status, Boolean(s.terhubung)));
     return peta;
   }, [statusList]);
 
@@ -294,14 +304,12 @@ const KelolaNaskah = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-left">
+          <table className="w-full min-w-[1000px] text-left">
             <thead>
               <tr className="border-b border-line bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-muted-light">
-                <th className="px-5 py-3">Kode</th>
-                <th className="px-5 py-3">Judul</th>
+                <th className="px-5 py-3">Naskah</th>
                 <th className="px-5 py-3">Penulis</th>
                 <th className="px-5 py-3">Layanan</th>
-                <th className="px-5 py-3">Pembayaran</th>
                 <th className="px-5 py-3">Status Naskah</th>
                 <th className="px-5 py-3">Penanggung Jawab</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
@@ -310,14 +318,14 @@ const KelolaNaskah = () => {
             <tbody className="divide-y divide-line">
               {memuat && (
                 <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
                     Memuat data naskah…
                   </td>
                 </tr>
               )}
               {!memuat && tampil.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-muted-light">
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-light">
                     Tidak ada naskah yang cocok dengan filter.
                   </td>
                 </tr>
@@ -327,45 +335,42 @@ const KelolaNaskah = () => {
                   const milikSaya = Number(n.admin?.id_pengguna) === Number(user?.id_pengguna);
                   const superAdmin = user?.role === "super_admin";
                   const sedangProses = prosesId === n.id;
-                  const tungguBayar = n.statusPembayaran === "menunggu";
+                  const belumLunas = n.statusPembayaran !== "terkonfirmasi";
+                  const isAlur = statusAlurMap.get(n.idStatus) ?? true;
 
                   return (
                     <tr key={n.id} className="hover:bg-slate-50/60">
-                      <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-muted">
-                        {n.kode}
-                      </td>
-                      <td className="max-w-[260px] px-5 py-4">
+                      <td className="max-w-[280px] px-5 py-4">
                         <p className="text-sm font-semibold leading-5 text-ink">{n.judul}</p>
+                        <p className="mt-0.5 font-mono text-xs text-muted-light">{n.kode}</p>
                       </td>
-                      <td className="max-w-[180px] px-5 py-4">
-                        <p className="truncate text-sm text-ink">{n.penulis}</p>
-                        <p className="truncate text-xs text-muted-light">{n.institusi}</p>
+                      <td className="max-w-[220px] px-5 py-4 text-sm text-ink">
+                        {n.daftarPenulis.map((p, idx) => (
+                          <p key={idx} className="truncate">
+                            {teksPenulis(p)}
+                          </p>
+                        ))}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
+                        {n.paket}
                       </td>
                       <td className="whitespace-nowrap px-5 py-4">
-                        <PaketBadge paket={n.paket} />
+                        <StatusBadge
+                          status={n.status}
+                          variant={isAlur ? "blue" : "red"}
+                          dot={false}
+                        />
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <StatusBadge status={n.pembayaran} />
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <StatusBadge status={n.status} />
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-xs">
+                      <td className="whitespace-nowrap px-5 py-4 text-sm text-ink">
                         {n.admin ? (
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${
-                              milikSaya
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-700 border border-slate-200"
-                            }`}
-                          >
-                            <IconUser className="h-3.5 w-3.5" />
-                            {milikSaya ? "Anda" : n.admin.nama}
+                          <span className="inline-flex items-center gap-1.5">
+                            <IconUser className="h-4 w-4 shrink-0 text-muted" />
+                            {n.admin.nama}
                           </span>
-                        ) : tungguBayar ? (
-                          <span className="inline-flex items-center gap-1 text-amber-600 italic">
+                        ) : belumLunas ? (
+                          <span className="inline-flex items-center gap-1 text-red-600 italic">
                             <IconLock className="h-3 w-3" />
-                            Kasir
+                            Pembayaran belum diverifikasi
                           </span>
                         ) : (
                           <span className="text-muted-light italic">Belum diklaim</span>
@@ -377,11 +382,11 @@ const KelolaNaskah = () => {
                             <button
                               type="button"
                               onClick={() => handleKlaim(n.id)}
-                              disabled={sedangProses || tungguBayar}
+                              disabled={sedangProses || belumLunas}
                               className="btn-outline btn-sm"
-                              title={tungguBayar ? "Menunggu Verifikasi Pembayaran" : "Ambil naskah"}
+                              title={belumLunas ? "Pembayaran belum diverifikasi" : "Ambil naskah"}
                             >
-                              {sedangProses ? "…" : tungguBayar ? <IconLock className="h-4 w-4" /> : "Ambil"}
+                              {sedangProses ? "…" : belumLunas ? <IconLock className="h-4 w-4" /> : "Ambil"}
                             </button>
                           )}
                           {n.admin && (milikSaya || superAdmin) && (

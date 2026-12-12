@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import bcrypt from "bcryptjs";
 import express from "express";
 import pool from "../config/db.js";
 import { protect, authorize } from "../middleware/auth.js";
@@ -19,6 +20,8 @@ import {
   escapeLike,
   pilihanValid,
   teks,
+  validasiEmail,
+  normalisasiNomor,
 } from "../utils/validasi.js";
 
 const router = express.Router();
@@ -26,6 +29,43 @@ const router = express.Router();
 // Semua route di file ini hanya untuk admin.
 // authorize("admin") juga membuka akses untuk super_admin (lihat middleware/auth).
 router.use(protect, authorize("admin"));
+
+// Statistik pending untuk badge sidebar (Kelola Naskah + Kelola Pembayaran).
+router.get(
+  "/statistik",
+  asyncHandler(async (req, res) => {
+    const [pembayaran, naskah] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS jumlah
+         FROM pembayaran p
+         JOIN naskah n ON n.id_naskah = p.id_naskah
+         WHERE n.dihapus_pada IS NULL
+           AND p.status_pembayaran = 'menunggu'`
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS jumlah
+         FROM naskah n
+         WHERE n.dihapus_pada IS NULL
+           AND n.admin_id IS NULL
+           AND n.id_status = (
+             SELECT id_status FROM status_naskah
+             WHERE lower(nama_status) = lower('Naskah Diterima')
+             LIMIT 1
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM riwayat_status r
+             WHERE r.id_naskah = n.id_naskah
+               AND r.id_admin IS NOT NULL
+           )`
+      ),
+    ]);
+
+    res.json({
+      pembayaran_menunggu: Number(pembayaran.rows[0]?.jumlah ?? 0),
+      naskah_baru: Number(naskah.rows[0]?.jumlah ?? 0),
+    });
+  })
+);
 
 const STATUS_PEMBAYARAN = ["menunggu", "terkonfirmasi", "ditolak"];
 const ROLE_VALID = ["penulis", "admin", "super_admin"];
@@ -111,6 +151,23 @@ const serializeNaskahAdmin = (row) => ({
         catatan_admin: row.pembayaran_catatan,
       }
     : null,
+});
+
+const serializeRiwayatPembayaran = (row) => ({
+  id: row.id_riwayat_pembayaran,
+  idPembayaran: row.id_pembayaran,
+  kode: row.kode_pesanan,
+  judul: row.judul,
+  status: row.status_pembayaran,
+  jumlah: Number(row.jumlah ?? 0),
+  buktiUrl: row.bukti_transfer
+    ? `/api/admin/pembayaran/riwayat/${row.id_riwayat_pembayaran}/bukti`
+    : null,
+  bank: row.bank_asal || "—",
+  pengirim: row.nama_pengirim || "—",
+  waktu: row.created_at,
+  catatan: row.catatan_admin || "",
+  tanggalUnggah: row.tanggal_unggah,
 });
 
 const SELECT_NASKAH_ADMIN = `
@@ -561,8 +618,8 @@ router.patch(
     );
 
     const statusBayar = cekBayar.rows[0]?.status_pembayaran;
-    if (statusBayar === "menunggu") {
-      throw conflict("Naskah belum dapat diklaim karena pembayaran masih menunggu verifikasi.");
+    if (statusBayar !== "terkonfirmasi") {
+      throw conflict("Naskah belum dapat diklaim karena pembayaran belum diverifikasi.");
     }
 
     const hasil = await pool.query(
@@ -813,11 +870,31 @@ router.get(
   })
 );
 
+const simpanRiwayatPembayaranSaatIni = async (client, idPembayaran) => {
+  await client.query(
+    `INSERT INTO riwayat_pembayaran (
+       id_naskah, id_pembayaran, kode_pesanan, judul, status_pembayaran,
+       jumlah, bukti_transfer, bank_asal, nama_pengirim, catatan_admin,
+       tanggal_unggah, tanggal_konfirmasi, id_admin
+     )
+     SELECT p.id_naskah, p.id_pembayaran, n.kode_pesanan, n.judul,
+            p.status_pembayaran, p.jumlah, p.bukti_transfer, p.bank_asal,
+            p.nama_pengirim, p.catatan_admin, p.tanggal_unggah,
+            p.tanggal_konfirmasi, p.id_admin
+     FROM pembayaran p
+     JOIN naskah n ON n.id_naskah = p.id_naskah
+     WHERE p.id_pembayaran = $1::integer`,
+    [idPembayaran]
+  );
+};
+
 const ubahStatusPembayaran = async (req, statusBaru, catatan) => {
   const idPembayaran = keInteger(req.params.id, "ID pembayaran");
 
   const hasil = await pool.query(
     `SELECT p.id_pembayaran, p.id_naskah, p.status_pembayaran, p.jumlah,
+            p.bukti_transfer, p.bank_asal, p.nama_pengirim, p.catatan_admin,
+            p.tanggal_unggah, p.tanggal_konfirmasi, p.id_admin,
             n.kode_pesanan, n.judul, n.id_penulis
      FROM pembayaran p
      JOIN naskah n ON n.id_naskah = p.id_naskah
@@ -851,6 +928,8 @@ const ubahStatusPembayaran = async (req, statusBaru, catatan) => {
        WHERE id_pembayaran = $4::integer`,
       [statusBaru, catatan || null, req.user.id_pengguna, idPembayaran]
     );
+
+    await simpanRiwayatPembayaranSaatIni(client, idPembayaran);
 
     await buatNotifikasi(client, {
       id_pengguna: pembayaran.id_penulis,
@@ -920,6 +999,47 @@ router.patch(
       message: `Pembayaran ${pembayaran.kode_pesanan} ditolak`,
       status: "ditolak",
     });
+  })
+);
+
+router.get(
+  "/pembayaran/:id/riwayat",
+  asyncHandler(async (req, res) => {
+    const idPembayaran = keInteger(req.params.id, "ID pembayaran");
+    const hasil = await pool.query(
+      `SELECT * FROM riwayat_pembayaran
+       WHERE id_pembayaran = $1::integer
+       ORDER BY created_at DESC, id_riwayat_pembayaran DESC`,
+      [idPembayaran]
+    );
+    res.json({ riwayat: hasil.rows.map(serializeRiwayatPembayaran) });
+  })
+);
+
+router.get(
+  "/pembayaran/riwayat/:id_riwayat/bukti",
+  asyncHandler(async (req, res, next) => {
+    const idRiwayat = keInteger(
+      req.params.id_riwayat,
+      "ID riwayat pembayaran"
+    );
+    const hasil = await pool.query(
+      `SELECT bukti_transfer FROM riwayat_pembayaran
+       WHERE id_riwayat_pembayaran = $1::integer AND bukti_transfer IS NOT NULL
+       LIMIT 1`,
+      [idRiwayat]
+    );
+    if (hasil.rows.length === 0) {
+      throw notFound("Bukti riwayat pembayaran tidak ditemukan");
+    }
+
+    const absolut = pathAbsolutUpload(hasil.rows[0].bukti_transfer);
+    if (!fs.existsSync(absolut)) {
+      throw notFound("Bukti riwayat pembayaran tidak ditemukan");
+    }
+
+    res.setHeader("Content-Disposition", "inline");
+    res.sendFile(absolut);
   })
 );
 
@@ -1577,6 +1697,72 @@ router.get(
     );
 
     res.json({ pengguna: hasil.rows.map(serializePengguna) });
+  })
+);
+
+// Super admin menambahkan pengguna baru (admin atau penulis). Email/nomor
+// WhatsApp tetap unik; password disimpan ter-encrypt.
+router.post(
+  "/pengguna",
+  hanyaSuperAdmin,
+  asyncHandler(async (req, res) => {
+    const namaLengkap = teks(req.body.nama_lengkap);
+    if (!namaLengkap) throw badRequest("Nama lengkap wajib diisi");
+    if (namaLengkap.length > 150)
+      throw badRequest("Nama lengkap maksimal 150 karakter");
+
+    const email = teks(req.body.email);
+    if (!validasiEmail(email)) throw badRequest("Email tidak valid");
+
+    const noKontak = normalisasiNomor(req.body.no_kontak);
+    if (!noKontak) throw badRequest("Nomor kontak WhatsApp wajib diisi");
+
+    const role =
+      req.body.role === undefined
+        ? "penulis"
+        : pilihanValid(teks(req.body.role), ROLE_VALID, "Role");
+
+    const password = teks(req.body.password);
+    if (!password || password.length < 6)
+      throw badRequest("Password minimal 6 karakter");
+
+    const aktif = keBoolean(req.body.aktif, true);
+
+    const duplikat = await pool.query(
+      "SELECT id_pengguna FROM pengguna WHERE LOWER(email) = LOWER($1) LIMIT 1",
+      [email]
+    );
+    if (duplikat.rows.length > 0) {
+      throw conflict("Email sudah terdaftar");
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+
+    const hasil = await pool.query(
+      `INSERT INTO pengguna (nama_lengkap, email, no_kontak, role, password, aktif, created_at, updated_at)
+       VALUES ($1::character varying, $2::character varying, $3::character varying,
+               $4::character varying, $5::character varying, $6::boolean, now(), now())
+       RETURNING id_pengguna`,
+      [namaLengkap, email, noKontak, role, hash, aktif]
+    );
+
+    await catatLog({
+      id_pengguna: req.user.id_pengguna,
+      role: req.user.role,
+      aksi: "Tambah Pengguna",
+      objek: "Pengguna",
+      detail: `${namaLengkap} -> ${role} (${aktif ? "aktif" : "nonaktif"})`,
+    });
+
+    const dibuat = await pool.query(
+      `${SELECT_PENGGUNA} WHERE u.id_pengguna = $1::integer`,
+      [hasil.rows[0].id_pengguna]
+    );
+
+    res.status(201).json({
+      message: "Pengguna berhasil ditambahkan",
+      pengguna: serializePengguna(dibuat.rows[0]),
+    });
   })
 );
 

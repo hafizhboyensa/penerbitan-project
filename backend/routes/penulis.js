@@ -4,9 +4,9 @@ import express from "express";
 import pool from "../config/db.js";
 import env from "../config/env.js";
 import { protect, authorize } from "../middleware/auth.js";
-import { uploadPesananFields } from "../middleware/upload.js";
+import { uploadBukti, uploadPesananFields } from "../middleware/upload.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { badRequest, notFound } from "../utils/AppError.js";
+import { badRequest, conflict, notFound } from "../utils/AppError.js";
 import { buatKodePesanan } from "../utils/nomorPesanan.js";
 import { buatNotifikasi } from "../utils/notifikasi.js";
 import { catatLog } from "../utils/audit.js";
@@ -120,7 +120,7 @@ const ambilDetailNaskah = async (idNaskah, idPenulis) => {
 
   if (utama.rows.length === 0) return null;
 
-  const [riwayat, pembayaran] = await Promise.all([
+  const [riwayat, pembayaran, histori] = await Promise.all([
     pool.query(
       `SELECT r.id_riwayat, r.id_status, s.nama_status, s.urutan,
               r.catatan, r.waktu_perubahan
@@ -137,6 +137,16 @@ const ambilDetailNaskah = async (idNaskah, idPenulis) => {
        FROM pembayaran
        WHERE id_naskah = $1::integer
        ORDER BY id_pembayaran DESC`,
+      [idNaskah]
+    ),
+    pool.query(
+      `SELECT id_riwayat_pembayaran, id_pembayaran, kode_pesanan, judul,
+              status_pembayaran, jumlah, bukti_transfer, bank_asal,
+              nama_pengirim, catatan_admin, tanggal_unggah,
+              tanggal_konfirmasi, id_admin, created_at, updated_at
+       FROM riwayat_pembayaran
+       WHERE id_naskah = $1::integer
+       ORDER BY created_at DESC, id_riwayat_pembayaran DESC`,
       [idNaskah]
     ),
   ]);
@@ -164,6 +174,21 @@ const ambilDetailNaskah = async (idNaskah, idPenulis) => {
       bank_asal: item.bank_asal,
       nama_pengirim: item.nama_pengirim,
     })),
+    riwayat_pembayaran_histori: histori.rows.map((item) => ({
+      id: item.id_riwayat_pembayaran,
+      idPembayaran: item.id_pembayaran,
+      kode: item.kode_pesanan,
+      judul: item.judul,
+      status: item.status_pembayaran,
+      jumlah: Number(item.jumlah ?? 0),
+      buktiUrl: item.bukti_transfer
+        ? `/api/penulis/naskah/${idNaskah}/pembayaran/riwayat/${item.id_riwayat_pembayaran}/bukti/view`
+        : null,
+      waktu: item.created_at ?? "—",
+      bank: item.bank_asal || "—",
+      pengirim: item.nama_pengirim || "—",
+      catatan: item.catatan_admin || "",
+    })),
   };
 };
 
@@ -178,6 +203,37 @@ const uploadPesananAman = (req, res, next) => {
       .catch((err) => console.warn("Gagal membersihkan upload:", err.message))
       .finally(() => next(error));
   });
+};
+
+const uploadBuktiAman = (req, res, next) => {
+  uploadBukti.single("bukti_transfer")(req, res, (error) => {
+    if (!error) return next();
+
+    if (req.file) {
+      hapusFileUpload(pathRelatifUpload(req.file)).catch((err) =>
+        console.warn("Gagal membersihkan upload:", err.message)
+      );
+    }
+    next(error);
+  });
+};
+
+const simpanRiwayatPembayaranSaatIni = async (client, idPembayaran) => {
+  await client.query(
+    `INSERT INTO riwayat_pembayaran (
+       id_naskah, id_pembayaran, kode_pesanan, judul, status_pembayaran,
+       jumlah, bukti_transfer, bank_asal, nama_pengirim, catatan_admin,
+       tanggal_unggah, tanggal_konfirmasi, id_admin
+     )
+     SELECT p.id_naskah, p.id_pembayaran, n.kode_pesanan, n.judul,
+            p.status_pembayaran, p.jumlah, p.bukti_transfer, p.bank_asal,
+            p.nama_pengirim, p.catatan_admin, p.tanggal_unggah,
+            p.tanggal_konfirmasi, p.id_admin
+     FROM pembayaran p
+     JOIN naskah n ON n.id_naskah = p.id_naskah
+     WHERE p.id_pembayaran = $1::integer`,
+    [idPembayaran]
+  );
 };
 
 // Ringkasan profil penulis ------------------------------------
@@ -420,14 +476,20 @@ router.post(
 
         idNaskah = naskahHasil.rows[0].id_naskah;
 
-        await client.query(
+        const pembayaranHasil = await client.query(
           `INSERT INTO pembayaran
              (id_naskah, bukti_transfer, jumlah, status_pembayaran,
               tanggal_unggah, bank_asal, nama_pengirim, updated_at)
            VALUES
              ($1::integer, $2::character varying, $3::numeric,
-              'menunggu', now(), $4::character varying, $5::character varying, now())`,
+              'menunggu', now(), $4::character varying, $5::character varying, now())
+           RETURNING id_pembayaran`,
           [idNaskah, fileBukti, totalBiaya, bankAsal || null, namaPengirim || null]
+        );
+
+        await simpanRiwayatPembayaranSaatIni(
+          client,
+          pembayaranHasil.rows[0].id_pembayaran
         );
 
         await client.query(
@@ -593,6 +655,160 @@ router.get(
 
     const absolut = pathAbsolutUpload(hasil.rows[0].bukti_transfer);
     if (!fs.existsSync(absolut)) throw notFound("Bukti pembayaran tidak ditemukan");
+
+    res.sendFile(absolut);
+  })
+);
+
+// Kirim ulang bukti pembayaran saat ditolak -------------------
+router.post(
+  "/naskah/:id/pembayaran/bukti",
+  uploadBuktiAman,
+  asyncHandler(async (req, res) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+    const berkasBukti = req.file ?? null;
+    let commitBerhasil = false;
+
+    try {
+      if (!berkasBukti) throw badRequest("Bukti pembayaran wajib diunggah");
+
+      const bankAsal = teks(req.body.bank_asal);
+      if (!bankAsal) throw badRequest("Bank pengirim wajib diisi");
+      if (bankAsal.length > 100)
+        throw badRequest("Bank pengirim maksimal 100 karakter");
+
+      const namaPengirim = teks(req.body.nama_pengirim);
+      if (!namaPengirim) throw badRequest("Nama pengirim wajib diisi");
+      if (namaPengirim.length > 150)
+        throw badRequest("Nama pengirim maksimal 150 karakter");
+
+      const batasBukti = env.batasUpload.buktiMb * 1024 * 1024;
+      if (berkasBukti.size > batasBukti) {
+        throw badRequest(
+          `Ukuran bukti pembayaran maksimal ${env.batasUpload.buktiMb} MB`
+        );
+      }
+
+      const fileBukti = pathRelatifUpload(berkasBukti);
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        const hasil = await client.query(
+          `SELECT p.id_pembayaran, p.id_naskah, p.status_pembayaran, p.jumlah,
+                  p.bukti_transfer, p.bank_asal, p.nama_pengirim, p.catatan_admin,
+                  p.tanggal_unggah, p.tanggal_konfirmasi, p.id_admin,
+                  n.kode_pesanan, n.judul
+           FROM pembayaran p
+           JOIN naskah n ON n.id_naskah = p.id_naskah
+           WHERE p.id_naskah = $1::integer
+             AND n.id_penulis = $2::integer
+             AND n.dihapus_pada IS NULL
+           ORDER BY p.id_pembayaran DESC
+           LIMIT 1`,
+          [idNaskah, req.user.id_pengguna]
+        );
+
+        if (hasil.rows.length === 0) {
+          throw notFound("Pembayaran naskah tidak ditemukan");
+        }
+
+        const pembayaran = hasil.rows[0];
+        if (pembayaran.status_pembayaran !== "ditolak") {
+          throw conflict(
+            "Bukti pembayaran hanya dapat dikirim ulang jika pembayaran ditolak"
+          );
+        }
+
+        await client.query(
+          `UPDATE pembayaran
+           SET bukti_transfer = $1::character varying,
+               bank_asal = $2::character varying,
+               nama_pengirim = $3::character varying,
+               status_pembayaran = 'menunggu',
+               catatan_admin = NULL,
+               tanggal_unggah = now(),
+               tanggal_konfirmasi = NULL,
+               id_admin = NULL,
+               updated_at = now()
+           WHERE id_pembayaran = $4::integer`,
+          [fileBukti, bankAsal, namaPengirim, pembayaran.id_pembayaran]
+        );
+
+        await simpanRiwayatPembayaranSaatIni(client, pembayaran.id_pembayaran);
+
+        await catatLog(
+          {
+            id_pengguna: req.user.id_pengguna,
+            role: req.user.role,
+            aksi: "Kirim Ulang Bukti Pembayaran",
+            objek: "Pembayaran",
+            detail: `${pembayaran.kode_pesanan} - ${pembayaran.judul}`,
+          },
+          client
+        );
+
+        await buatNotifikasi(client, {
+          id_pengguna: req.user.id_pengguna,
+          id_naskah: idNaskah,
+          judul: "Pembayaran berhasil diupload",
+          pesan:
+            "Bukti pembayaran terbaru berhasil dikirim. Status pembayaran kembali menunggu verifikasi admin.",
+          jenis: "pembayaran",
+          kanal: "sistem",
+        });
+
+        await client.query("COMMIT");
+        commitBerhasil = true;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      // Bukti lama tidak dihapus karena disimpan sebagai bukti riwayat pembayaran.
+      const naskah = await ambilDetailNaskah(idNaskah, req.user.id_pengguna);
+      res.json({
+        message: "Bukti pembayaran terbaru berhasil dikirim",
+        naskah,
+      });
+    } finally {
+      if (!commitBerhasil && berkasBukti) {
+        await hapusFileUpload(pathRelatifUpload(berkasBukti)).catch(() => {});
+      }
+    }
+  })
+);
+
+// Lihat bukti riwayat pembayaran (hanya pemilik naskah) -----------
+router.get(
+  "/naskah/:id/pembayaran/riwayat/:id_riwayat/bukti/view",
+  asyncHandler(async (req, res, next) => {
+    const idNaskah = keInteger(req.params.id, "ID naskah");
+    const idRiwayat = keInteger(
+      req.params.id_riwayat,
+      "ID riwayat pembayaran"
+    );
+    const hasil = await pool.query(
+      `SELECT r.bukti_transfer
+       FROM riwayat_pembayaran r
+       JOIN pembayaran p ON p.id_pembayaran = r.id_pembayaran
+       JOIN naskah n ON n.id_naskah = r.id_naskah
+       WHERE r.id_riwayat_pembayaran = $1::integer
+         AND r.id_naskah = $2::integer
+         AND n.id_penulis = $3::integer
+         AND n.dihapus_pada IS NULL
+         AND r.bukti_transfer IS NOT NULL
+       LIMIT 1`,
+      [idRiwayat, idNaskah, req.user.id_pengguna]
+    );
+
+    if (hasil.rows.length === 0) throw notFound("Bukti riwayat tidak ditemukan");
+
+    const absolut = pathAbsolutUpload(hasil.rows[0].bukti_transfer);
+    if (!fs.existsSync(absolut)) throw notFound("Bukti riwayat tidak ditemukan");
 
     res.sendFile(absolut);
   })

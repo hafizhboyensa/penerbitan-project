@@ -1,5 +1,7 @@
-import { NavLink } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { IconLogout, IconX } from "../icons";
+import api from "../../lib/api";
 import { useLogo } from "../../lib/logo";
 
 /**
@@ -9,7 +11,52 @@ import { useLogo } from "../../lib/logo";
  */
 const Sidebar = ({ open, onClose, items = [], groups, sectionLabel, helpCard, onLogout }) => {
   const logo = useLogo();
-  const kelompok = groups ?? [{ label: sectionLabel, items }];
+  const location = useLocation();
+  const [statistik, setStatistik] = useState({
+    pembayaran_menunggu: 0,
+    naskah_baru: 0,
+  });
+
+  const ambilStatistik = useCallback(async () => {
+    try {
+      const res = await api.get("/admin/statistik");
+      setStatistik({
+        pembayaran_menunggu: Number(res.data?.pembayaran_menunggu ?? 0),
+        naskah_baru: Number(res.data?.naskah_baru ?? 0),
+      });
+    } catch {
+      // Badge pendukung; gangguan statistik tidak boleh menghalangi navigasi.
+    }
+  }, []);
+
+  useEffect(() => {
+    ambilStatistik();
+    const timer = setInterval(ambilStatistik, 30000);
+    const segarkan = () => ambilStatistik();
+    window.addEventListener("panel-statistik-updated", segarkan);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("panel-statistik-updated", segarkan);
+    };
+  }, [ambilStatistik]);
+
+  useEffect(() => {
+    ambilStatistik();
+  }, [location.pathname, ambilStatistik]);
+
+  const kelompokDasar = groups ?? [{ label: sectionLabel, items }];
+  const kelompok = kelompokDasar.map((grup) => ({
+    ...grup,
+    items: grup.items.map((item) => {
+      if (item.to === "/panel/pembayaran") {
+        return { ...item, badge: statistik.pembayaran_menunggu };
+      }
+      if (item.to === "/panel/naskah") {
+        return { ...item, badge: statistik.naskah_baru };
+      }
+      return item;
+    }),
+  }));
 
   const panel = (
     <div className="flex h-full w-64 flex-col bg-navy-900">

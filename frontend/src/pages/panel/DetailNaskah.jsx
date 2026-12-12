@@ -2,18 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "../../components/ui/PageHeader";
 import Card from "../../components/ui/Card";
+import Dropdown from "../../components/ui/Dropdown";
 import ModalKonfirmasiSimpan from "../../components/ui/ModalKonfirmasiSimpan";
-import { PaketBadge, StatusBadge } from "../../components/ui/Badge";
+import { PaketBadge } from "../../components/ui/Badge";
 import {
   IconChevronLeft,
   IconEdit,
   IconTrash,
   IconCheckCircle,
   IconUser,
+  IconLock,
 } from "../../components/icons";
 import api, { downloadBlob, getErrorMessage } from "../../lib/api";
 import { naskahKeUI, statusKeUI } from "../../lib/admin";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, formatRupiah, initials } from "../../lib/format";
 import { useAuth } from "../../context/AuthContext";
 
 const DetailNaskah = () => {
@@ -39,6 +41,9 @@ const DetailNaskah = () => {
   const milikSaya = Number(naskah?.admin?.id_pengguna) === Number(user?.id_pengguna);
   const superAdmin = user?.role === "super_admin";
   const terkunci = naskah?.admin && !milikSaya && !superAdmin;
+  const belumLunas = naskah?.statusPembayaran !== "terkonfirmasi";
+  const belumDiambil = !naskah?.admin;
+  const statusDiKunci = terkunci || belumDiambil || belumLunas;
 
   const muat = useCallback(async () => {
     setMemuat(true);
@@ -87,7 +92,7 @@ const DetailNaskah = () => {
   }, [muat, muatRiwayat]);
 
   const handleKlaim = async () => {
-    if (menyimpan) return;
+    if (menyimpan || belumLunas) return;
     setMenyimpan(true);
     setError("");
     setPesan("");
@@ -119,7 +124,7 @@ const DetailNaskah = () => {
   };
 
   const mintaSimpanStatus = () => {
-    if (!naskah || menyimpan || terkunci) return;
+    if (!naskah || menyimpan || statusDiKunci) return;
 
     const target = statusList.find((s) => s.nama === editStatus);
     if (!target) return setError("Status tidak valid.");
@@ -133,7 +138,7 @@ const DetailNaskah = () => {
   };
 
   const jalankanSimpanStatus = async () => {
-    if (!naskah || menyimpan || terkunci) return;
+    if (!naskah || menyimpan || statusDiKunci) return;
 
     const target = statusList.find((s) => s.nama === editStatus);
     if (!target) return setError("Status tidak valid.");
@@ -227,6 +232,66 @@ const DetailNaskah = () => {
     );
   }
 
+  const tahap = tahapSekarang;
+  const nilaiBankPengirim = [
+    naskah?.detail?.pembayaran?.bank_asal,
+    naskah?.detail?.pembayaran?.nama_pengirim,
+  ]
+    .filter(Boolean)
+    .join(" - ");
+
+  const RingkasanBaris = ({ label, value }) => (
+    <div className="flex flex-col gap-0.5 border-b border-line py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <p className="text-sm text-muted-light">{label}</p>
+      <p className="break-words text-sm font-medium text-ink sm:max-w-[60%] sm:text-right">
+        {value || "—"}
+      </p>
+    </div>
+  );
+
+  const ProgresHorizontal = ({ pipeline }) => (
+    <div className="w-full overflow-x-auto py-4">
+      <div className="flex min-w-[600px] items-center justify-between">
+        {pipeline.map((item, i) => {
+          const lewat = i < tahap;
+          const aktif = i === tahap - 1;
+
+          return (
+            <div key={item.id_status} className="flex flex-1 items-center last:flex-none">
+              <div className="flex flex-col items-center">
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold ring-4 ring-white ${
+                    aktif
+                      ? "bg-navy-700 text-white shadow-md ring-navy-100"
+                      : lewat
+                      ? "bg-navy-700 text-white"
+                      : "bg-slate-100 text-slate-400"
+                  }`}
+                >
+                  {lewat ? "✓" : i + 1}
+                </span>
+                <span
+                  className={`mt-2 max-w-[100px] text-center text-xs ${
+                    aktif ? "font-bold text-ink" : lewat ? "text-ink" : "text-muted-light"
+                  }`}
+                >
+                  {item.nama_status}
+                </span>
+              </div>
+              {i < pipeline.length - 1 && (
+                <div
+                  className={`h-1 flex-1 mx-2 transition-colors ${
+                    i < tahap - 1 ? "bg-navy-700" : "bg-slate-200"
+                  }`}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -273,9 +338,15 @@ const DetailNaskah = () => {
           <Card>
             <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <div className={`rounded-xl p-3 ${naskah.admin ? "bg-navy-50 text-navy-700" : "bg-amber-50 text-amber-700"}`}>
-                  <IconUser className="h-6 w-6" />
-                </div>
+                {naskah.admin ? (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                    {initials(naskah.admin.nama)}
+                  </span>
+                ) : (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                    <IconUser className="h-4 w-4" />
+                  </span>
+                )}
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-light">
                     Penanggung Jawab Tugas
@@ -297,14 +368,22 @@ const DetailNaskah = () => {
 
               <div className="flex items-center gap-2">
                 {!naskah.admin && (
-                  <button
-                    type="button"
-                    onClick={handleKlaim}
-                    disabled={menyimpan}
-                    className="btn-primary"
-                  >
-                    Ambil / Klaim Naskah
-                  </button>
+                  belumLunas ? (
+                    <span className="text-sm inline-flex items-center gap-1 text-red-600 italic">
+                      <IconLock className="h-3 w-3" />
+                      Pembayaran belum diverifikasi
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleKlaim}
+                      disabled={menyimpan}
+                      className="btn-primary"
+                      title="Ambil / Klaim Naskah"
+                    >
+                      Ambil / Klaim Naskah
+                    </button>
+                  )
                 )}
                 {naskah.admin && (milikSaya || superAdmin) && (
                   <button
@@ -328,73 +407,60 @@ const DetailNaskah = () => {
           )}
 
           <Card>
-            <div className="border-b border-line px-5 py-4">
-              <h2 className="card-title">{naskah.judul}</h2>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <PaketBadge paket={naskah.paket} />
-                <StatusBadge status={naskah.status} />
-                <StatusBadge status={naskah.pembayaran} />
-              </div>
-            </div>
-
             <div className="space-y-5 px-5 py-5">
-              <dl className="space-y-2 rounded-lg border border-line bg-slate-50/60 px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                {naskah.paket && naskah.paket !== "—" && (
+                  <PaketBadge paket={naskah.paket} variant="blue" />
+                )}
+              </div>
+              <p className="text-lg font-bold leading-snug text-ink">
+                {naskah.judul || "—"}
+              </p>
+
+              <div>
                 {(naskah.daftarPenulis ?? []).length > 1 ? (
                   naskah.daftarPenulis.map((p, i) => (
-                    <div key={i} className="flex justify-between gap-4">
-                      <dt className="text-muted-light">Penulis {i + 1}</dt>
-                      <dd className="text-right font-medium text-ink">
-                        {p.nama} - {p.institusi}
-                      </dd>
-                    </div>
+                    <RingkasanBaris
+                      key={i}
+                      label={`Penulis ${i + 1}`}
+                      value={`${p.nama} - ${p.institusi}`}
+                    />
                   ))
                 ) : (
                   <>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-muted-light">Penulis</dt>
-                      <dd className="text-right font-medium text-ink">{naskah.penulis}</dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-muted-light">Institusi</dt>
-                      <dd className="text-right text-ink">{naskah.institusi}</dd>
-                    </div>
+                    <RingkasanBaris
+                      label="Nama Penulis"
+                      value={naskah.daftarPenulis?.[0]?.nama ?? naskah.penulis}
+                    />
+                    <RingkasanBaris
+                      label="Institusi"
+                      value={
+                        naskah.daftarPenulis?.[0]?.institusi || naskah.institusi
+                      }
+                    />
                   </>
                 )}
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Layanan</dt>
-                  <dd className="text-right text-ink">{naskah.paket}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Jumlah Bab</dt>
-                  <dd className="text-right font-medium text-ink">{naskah.jumlahBab} bab</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-light">Nilai Pembayaran</dt>
-                  <dd className="text-right font-medium text-ink">
-                    Rp {Number(naskah.jumlahBayar ?? 0).toLocaleString("id-ID")}
-                  </dd>
-                </div>
-              </dl>
-
-              {alurStatus.length > 0 && (
-                <div>
-                  <p className="mb-3 text-sm font-semibold text-ink">Progres Penerbitan</p>
-                  <div className="flex items-center gap-1.5">
-                    {alurStatus.map((item, i) => (
-                      <div key={item.id_status} className="flex-1" title={item.nama}>
-                        <div
-                          className={`h-1.5 rounded-full ${
-                            i < tahapSekarang ? "bg-emerald-500" : "bg-slate-200"
-                          }`}
-                        />
-                        <p className="mt-1 hidden truncate text-[10px] text-muted-light sm:block">
-                          {item.nama}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                <RingkasanBaris
+                  label="Jumlah Bab"
+                  value={`${naskah.jumlahBab} bab`}
+                />
+                <RingkasanBaris
+                  label="Total Pembayaran"
+                  value={formatRupiah(naskah.jumlahBayar ?? 0)}
+                />
+                <RingkasanBaris
+                  label="Bank Asal dan Pengirim"
+                  value={nilaiBankPengirim}
+                />
+                <RingkasanBaris
+                  label="Tanggal Pesan"
+                  value={
+                    naskah.tanggalMentah
+                      ? formatDateTime(naskah.tanggalMentah)
+                      : undefined
+                  }
+                />
+              </div>
 
               {naskah.catatanRevisi && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -413,70 +479,41 @@ const DetailNaskah = () => {
               )}
 
               {naskah.berkasUrl && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadBlob(
-                      naskah.berkasUrl,
-                      `${naskah.kode}-berkas`
-                    )
-                  }
-                  className="btn-outline btn-sm"
-                >
-                  Unduh Berkas Naskah
-                </button>
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadBlob(
+                        naskah.berkasUrl,
+                        `${naskah.kode}-berkas`
+                      )
+                    }
+                    className="btn-outline btn-sm w-full col-span-2"
+                  >
+                    Unduh Berkas Naskah
+                  </button>
+                </div>
               )}
             </div>
           </Card>
 
           <Card>
             <div className="border-b border-line px-5 py-4">
-              <h2 className="card-title">Kelola Status & Pembayaran</h2>
-              <p className="card-subtitle">Ubah status naskah atau konfirmasi pembayaran</p>
+              <h2 className="card-title">Progres Penerbitan</h2>
+              <p className="card-subtitle">Tahapan naskah dari pengajuan hingga terbit</p>
             </div>
-
-            <div className="space-y-5 px-5 py-5">
-              <div>
-                <label htmlFor="override-status" className="label">
-                  Override Status Naskah
-                </label>
-                <select
-                  id="override-status"
-                  className="input"
-                  value={editStatus}
-                  disabled={terkunci}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                >
-                  {daftarStatus.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                <p className="field-hint">
-                  Perubahan status disimpan ke server, dicatat di riwayat, dan penulis menerima notifikasi.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row">
-                {naskah.statusPembayaran === "menunggu" && (
-                  <button
-                    type="button"
-                    onClick={konfirmasiBayar}
-                    disabled={menyimpan || terkunci}
-                    className="btn-outline"
-                  >
-                    <IconCheckCircle className="h-4 w-4" />
-                    Konfirmasi Pembayaran
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={mintaSimpanStatus}
-                  disabled={menyimpan || terkunci}
-                  className="btn-primary"
-                >
-                  {menyimpan ? "Menyimpan…" : "Simpan Status"}
-                </button>
-              </div>
+            <div className="px-5 py-4">
+              <ProgresHorizontal pipeline={alurStatus} />
+              {naskah.status === "Perlu Revisi" && (
+                <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-5 text-red-700">
+                  <p className="font-semibold">Naskah perlu direvisi.</p>
+                  <p className="mt-1">
+                    {naskah.catatanRevisi
+                      ? `Catatan admin: ${naskah.catatanRevisi}`
+                      : "Admin meminta perbaikan berkas. Silakan hubungi admin atau kirim ulang naskah yang sudah diperbaiki."}
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -520,6 +557,51 @@ const DetailNaskah = () => {
                   ))}
                 </ol>
               )}
+            </div>
+          </Card>
+
+          <Card>
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="card-title">Kelola Status</h2>
+              <p className="card-subtitle">Ubah status naskah atau konfirmasi pembayaran</p>
+            </div>
+
+            <div className="space-y-5 px-5 py-5">
+              <div>
+                <Dropdown
+                  id="override-status"
+                  label="Override Status Naskah"
+                  value={editStatus}
+                  onChange={setEditStatus}
+                  options={daftarStatus}
+                  disabled={statusDiKunci}
+                />
+                <p className="field-hint">
+                  Perubahan status disimpan ke server, dicatat di riwayat, dan penulis menerima notifikasi.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {naskah.statusPembayaran === "menunggu" && (
+                  <button
+                    type="button"
+                    onClick={konfirmasiBayar}
+                    disabled={menyimpan || terkunci}
+                    className="btn-outline"
+                  >
+                    <IconCheckCircle className="h-4 w-4" />
+                    Konfirmasi Pembayaran
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={mintaSimpanStatus}
+                  disabled={menyimpan || statusDiKunci}
+                  className="btn-primary"
+                >
+                  {menyimpan ? "Menyimpan…" : "Simpan Status"}
+                </button>
+              </div>
             </div>
           </Card>
 
